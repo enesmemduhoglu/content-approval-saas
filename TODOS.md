@@ -85,6 +85,26 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
 
 Öncelik sırası: **D3 → D2**, sonra zamanlanmış yayın çözünürlüğü, sonra geri kalan.
 
+### Instagram otomatik cevap (kişi başına bir kez)
+
+Meta Business Suite'in "Özel anahtar sözcükler" kuralı kimin cevap aldığını
+tutmuyor; sohbet 15 dk sessiz kaldıktan sonra gelen her "ders" mesajında aynı
+cevabı yeniden gönderiyor. 2026-12-04'te geçici çözüm olarak Meta'da "Otomatik yanıt"
+(yalnızca ilk mesaj) açıldı, anahtar sözcük kuralı kapatıldı. Kalıcı çözüm SaaS'ta.
+
+- [ ] **Adım 1 — webhook ucu canlıda olay alıyor mu?** `POST /api/webhooks/instagram`
+  imzayı doğrulayıp yalnızca özet logluyor (metin/gönderen yok). Gerekenler:
+  Vercel'e `INSTAGRAM_APP_SECRET` + `INSTAGRAM_WEBHOOK_VERIFY_TOKEN`, Meta
+  panelinde callback URL + `messages`/`comments` aboneliği, mesajlaşma izniyle
+  (`instagram_business_manage_messages`) yeniden alınmış token. Belirsiz olan:
+  Standard Access'te `messages` webhook'unun gerçekten gelip gelmediği (forumda
+  gelmediğine dair doğrulanmamış şikâyet var) — Vercel logunda `[ig-webhook]`
+  satırı görülene kadar adım 2'ye geçilmez.
+- [ ] **Adım 2 — kişi başına bir kez cevap.** `(clientId, gönderen IGSID)` üzerine
+  benzersiz satır; INSERT çakışırsa cevap yok. Tetikleyiciler: ilk DM, hikâye
+  cevabı, "ders" içeren yorum (private reply). Yankı (`is_echo`) asla tetiklemez.
+  Devreye alınınca Meta'daki otomasyonlar kapatılmalı, yoksa çift cevap gider.
+
 ### Denetim bulguları (2026-08-23'ten kalan)
 
 - [ ] **D3 · Mail gönderen iki panel yolunda tavan yok.**
