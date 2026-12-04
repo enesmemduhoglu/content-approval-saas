@@ -872,3 +872,38 @@ button:disabled {
   align-items: center;
   text-decoration: none;
 }
+
+/* Gizlilik politikası gibi uzun metin sayfaları — okunur satır genişliği. */
+.legal {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 4rem;
+  line-height: 1.65;
+  color: var(--color-text);
+}
+.legal h1 {
+  font-family: var(--font-display), serif;
+  margin-bottom: 0.25rem;
+}
+.legal h2 {
+  font-family: var(--font-display), serif;
+  margin-top: 2rem;
+}
+.legal ul {
+  padding-left: 1.25rem;
+}
+.legal li + li {
+  margin-top: 0.5rem;
+}
+.legal a {
+  color: var(--color-accent);
+}
+.legal hr {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  margin: 3rem 0 1rem;
+}
+.legal-meta {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
