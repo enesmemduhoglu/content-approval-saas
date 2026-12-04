@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   description: "İçerik Onay ve furi uygulamasının gizlilik politikası",
 };
 
-const ILETISIM_EPOSTA = "furkanteacherbusiness@gmail.com";
+const ILETISIM_EPOSTA = "enesmemduhoglu0@gmail.com";
 const GUNCELLEME_TARIHI = "4 Aralık 2026";
 
 export default function GizlilikPage() {

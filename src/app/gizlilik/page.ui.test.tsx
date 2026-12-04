@@ -11,9 +11,9 @@ afterEach(cleanup);
 describe("gizlilik sayfası", () => {
   it("iletişim adresini mailto bağlantısıyla gösterir", () => {
     render(<GizlilikPage />);
-    const links = screen.getAllByRole("link", { name: "furkanteacherbusiness@gmail.com" });
+    const links = screen.getAllByRole("link", { name: "enesmemduhoglu0@gmail.com" });
     expect(links.length).toBeGreaterThan(0);
-    expect(links[0].getAttribute("href")).toBe("mailto:furkanteacherbusiness@gmail.com");
+    expect(links[0].getAttribute("href")).toBe("mailto:enesmemduhoglu0@gmail.com");
   });
 
   it("veri silme yolunu Türkçe ve İngilizce anlatır", () => {
