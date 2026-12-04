@@ -85,26 +85,6 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
 
 Öncelik sırası: **D3 → D2**, sonra zamanlanmış yayın çözünürlüğü, sonra geri kalan.
 
-### Instagram otomatik cevap (kişi başına bir kez)
-
-Meta Business Suite'in "Özel anahtar sözcükler" kuralı kimin cevap aldığını
-tutmuyor; sohbet 15 dk sessiz kaldıktan sonra gelen her "ders" mesajında aynı
-cevabı yeniden gönderiyor. 2026-12-04'te geçici çözüm olarak Meta'da "Otomatik yanıt"
-(yalnızca ilk mesaj) açıldı, anahtar sözcük kuralı kapatıldı. Kalıcı çözüm SaaS'ta.
-
-- [ ] **Adım 1 — webhook ucu canlıda olay alıyor mu?** `POST /api/webhooks/instagram`
-  imzayı doğrulayıp yalnızca özet logluyor (metin/gönderen yok). Gerekenler:
-  Vercel'e `INSTAGRAM_APP_SECRET` + `INSTAGRAM_WEBHOOK_VERIFY_TOKEN`, Meta
-  panelinde callback URL + `messages`/`comments` aboneliği, mesajlaşma izniyle
-  (`instagram_business_manage_messages`) yeniden alınmış token. Belirsiz olan:
-  Standard Access'te `messages` webhook'unun gerçekten gelip gelmediği (forumda
-  gelmediğine dair doğrulanmamış şikâyet var) — Vercel logunda `[ig-webhook]`
-  satırı görülene kadar adım 2'ye geçilmez.
-- [ ] **Adım 2 — kişi başına bir kez cevap.** `(clientId, gönderen IGSID)` üzerine
-  benzersiz satır; INSERT çakışırsa cevap yok. Tetikleyiciler: ilk DM, hikâye
-  cevabı, "ders" içeren yorum (private reply). Yankı (`is_echo`) asla tetiklemez.
-  Devreye alınınca Meta'daki otomasyonlar kapatılmalı, yoksa çift cevap gider.
-
 ### Denetim bulguları (2026-08-23'ten kalan)
 
 - [ ] **D3 · Mail gönderen iki panel yolunda tavan yok.**
@@ -182,6 +162,24 @@ cevabı yeniden gönderiyor. 2026-12-04'te geçici çözüm olarak Meta'da "Otom
 ### Bilinen sınırlar / bilinçli kapsam dışı
 
 Hepsi bilerek bırakıldı; yeniden ele alınırsa notu oku.
+
+- [ ] **Instagram DM otomatik cevabı kendi kodumuzla YAPILAMIYOR (2026-12-04).**
+  Meta Standard Access'te mesaj webhook'unu yalnızca uygulamada rolü olan
+  kişilerin mesajları için gönderiyor; takipçilerin DM'i uca hiç düşmedi (Vercel
+  istek logu: yalnızca doğrulama + panelin "Test" olayı). Herkes için Advanced
+  Access = App Review, o da eski `furi` uygulamasında işletme doğrulaması istedi
+  (Furkan'ın vergi kaydı yok). Karar: Meta Business Suite'te "Otomatik yanıt"
+  (yalnızca ilk mesaj) açık, "Özel anahtar sözcükler" kuralı kapalı — sorun buydu
+  (sohbet 15 dk sessiz kalınca her "ders"te yeniden cevap). Kalanlar zararsız:
+  `POST /api/webhooks/instagram` (imzasız istek 401, imzalıyı yalnızca özet
+  loglar), Vercel'de `INSTAGRAM_APP_SECRET` (furi-dm'in App secret'ı) +
+  `INSTAGRAM_WEBHOOK_VERIFY_TOKEN`, yalnızca webhook için açılmış `furi-dm` Meta
+  uygulaması (Unified login, portföye bağlı). Yeni uygulamalarda "Instagram
+  login" kurulumu yok; Unified login `graph.facebook.com` + sistem kullanıcısı
+  token'ı kullanıyor, yayın kodu (`graph.instagram.com`) oraya taşınamaz.
+  Eski `furi` uygulaması bu denemede "Furkan Çelik" portföyünden çıkarıldı;
+  Instagram login portföye bağlı olmadığı için yayın etkilenmez.
+  Yeniden denenecekse önce işletme doğrulaması, sonra App Review.
 
 - [ ] **Meta'nın iptal ettiği token (code=190) "süresi dolmuş" olarak görünür.**
       2026-11-28'de Furkan Teacher'ın token'ı şifre değişikliğiyle iptal edildi ve
