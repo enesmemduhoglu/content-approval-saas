@@ -34,7 +34,7 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       İlk adım elle ve uzun: Google (ayrı proje, OAuth doğrulaması, YouTube API
       denetimi + kota) ve TikTok (Content Posting API denetimi) başvuruları.
       V13a (temel: göç, seçici, saklama kuralı) `feat/v13a-coklu-platform-temeli`
-      branch'inde, commit/PR bekliyor. Sonra V13b YouTube → V13c arşiv → V13d TikTok.
+      branch'inde commit edildi, push/PR bekliyor. Sonra V13b YouTube → V13c arşiv → V13d TikTok.
       Bilinçli olarak V13a dışında bırakılanlar:
       - portalın "videon N gün sonra silinir" sayacı (`videoArchivesAt`) hâlâ
         yalnız Instagram'a bakıyor: kanalsız müşteride doğru, V13c'de platformlu olur;

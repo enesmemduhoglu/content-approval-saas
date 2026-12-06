@@ -7,7 +7,7 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-06 (V13a kodu, commit bekliyor)
+- **Son güncelleme:** 2026-12-06 (V13a commit edildi, push/PR bekliyor)
 - **2026-12-06 V13a — çok platform temeli** (`feat/v13a-coklu-platform-temeli`,
   `docs/v13-coklu-platform`tan dallandı; push/PR yok). Kanal bağlı değilken
   davranış değişmez.
@@ -324,7 +324,7 @@ Tek sayfalık reklam görselleri videoların arasına ek paylaşım olarak çık
 Instagram bugünkü gibi sürer. YouTube ve TikTok aynı havuzdan, aynı gün farklı
 video alır ve ~150 videoluk arşivi (zaten Instagram'da) eritir. Sıra:
 0 elle başvurular (Google denetimi, TikTok denetimi) → V13a veri modeli +
-seçim algoritması (🟡 kod hazır, commit bekliyor) → V13b YouTube → V13c arşiv → V13d TikTok.
+seçim algoritması (🟡 commit edildi, push/PR bekliyor) → V13b YouTube → V13c arşiv → V13d TikTok.
 
 ## Uçtan uca doğrulama senaryosu (V5)
 
