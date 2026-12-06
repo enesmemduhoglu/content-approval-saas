@@ -7,7 +7,13 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-11-25 (V12c reklam ekranı düzeltmeleri + havuz sıralama)
+- **Son güncelleme:** 2026-12-06 (V13 tasarımı)
+- **2026-12-06 V13 — çok platform tasarımı (K37), kod yok.** Furkan eski
+  videolarını YouTube ve TikTok'a taşıyıp telefondan silmek istiyor. Ürün
+  kararları tamam: [`V13-coklu-platform.md`](V13-coklu-platform.md) §2.
+  Teknik kısım (§6–§9) öneri. Açık sorular §10'da. **İlk iş kod değil:** Google
+  (OAuth doğrulaması + YouTube API denetimi) ve TikTok (Content Posting API
+  denetimi) başvuruları haftalar sürebilir, §12 adım 0.
 - **2026-11-25 V12c (iPhone geri bildirimi).**
   - Havuz basılı tutup sürükleyerek sıralanıyor (`adPosition`, göç `20261125180000_reklam_sirasi`; backfill mevcut sırayı koruyor).
   - Reklam saati çipi ortalandı (`.p-chip--solo`).
@@ -288,6 +294,12 @@ Tek sayfalık reklam görselleri videoların arasına ek paylaşım olarak çık
     (`portal-ads.ts > nextAdProjection`).
   - Geçmişte reklamlar videolarla aynı listede, "Reklam" rozetiyle.
   - Alt sekme çubuğu beş sekme: Kuyruk · Reklamlar · Yükle · Geçmiş · Ayarlar.
+
+### V13 — Çok platform (YouTube Shorts + TikTok) ⬜ — belge: [`V13-coklu-platform.md`](V13-coklu-platform.md) · K37
+Instagram bugünkü gibi sürer. YouTube ve TikTok aynı havuzdan, aynı gün farklı
+video alır ve ~150 videoluk arşivi (zaten Instagram'da) eritir. Sıra:
+0 elle başvurular (Google denetimi, TikTok denetimi) → V13a veri modeli +
+seçim algoritması → V13b YouTube → V13c arşiv → V13d TikTok.
 
 ## Uçtan uca doğrulama senaryosu (V5)
 

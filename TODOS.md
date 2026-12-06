@@ -29,6 +29,11 @@ Plan, kararlar ve **oturum devri** burada DEĞİL:
 [`KARARLAR.md`](docs/video-kuyrugu/KARARLAR.md) · [`V7-pwa.md`](docs/video-kuyrugu/V7-pwa.md).
 Buraya yalnızca sıradaki geliştirmeler düşülür.
 
+- [ ] **V13 çok platform — YouTube Shorts + TikTok (K37).** Tasarım:
+      [`V13-coklu-platform.md`](docs/video-kuyrugu/V13-coklu-platform.md), kod yok.
+      İlk adım elle ve uzun: Google (ayrı proje, OAuth doğrulaması, YouTube API
+      denetimi + kota) ve TikTok (Content Posting API denetimi) başvuruları.
+      Sonra V13a–d. Açık sorular belgenin §10'unda.
 - [ ] **V12 reklam görselleri — ilk canlı reklam (K36).** Kod master'da (#101,
       #102). Instagram'ın R2 imzalı URL'den görsel çektiği doğrulandı (2026-11-25).
       56 görsel havuza yüklendi (`scripts/reklam-yukle.mjs`). Kalan: portalda
