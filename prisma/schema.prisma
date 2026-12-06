@@ -163,6 +163,11 @@ model Client {
   publishSettings PublishSettings?
   users           ClientUser[]
   slotRuns        SlotRun[]
+  // V13 (K37) — YouTube/TikTok.
+  channels          ClientChannel[]
+  platformSchedules PlatformSchedule[]
+  publications      PostPublication[]
+  oauthStates       OAuthState[]
 
   // V7a — portal telefonda uygulama (PWA). Uygulama adı ve ikonu SAYFAYA
   // ÖZEL (K23): manifest ve iOS meta etiketleri bu alanlardan üretilir. Hepsi
@@ -288,9 +293,131 @@ model SlotRun {
   detail   String?
   /** V12 — video slotu mu reklam saati mi. Eski satırlar ve eski kod `video`. */
   kind     SlotKind @default(video)
+  /**
+   * V13 — hangi platformun takvimi. YouTube ve TikTok slotu Instagram'ınkiyle
+   * aynı ana düşebiliyor (kullanıcı saatleri ortak seçebiliyor); UNIQUE
+   * platformu içermeseydi ikinci platform "bu slot işlendi" sanıp atlardı.
+   * Eski satırlar ve eski kod `instagram`: UNIQUE'in genişlemesi mevcut hiçbir
+   * satırı çakıştıramaz.
+   */
+  platform Platform @default(instagram)
   createdAt DateTime @default(now())
 
-  @@unique([clientId, slotAt, kind])
+  @@unique([clientId, slotAt, kind, platform])
+}
+
+/** V13 (K37) — yayın hedefi. Instagram'ın durumu `Post.publishStatus`ta kalır. */
+enum Platform {
+  instagram
+  youtube
+  tiktok
+}
+
+/**
+ * V13 — YouTube/TikTok yayınının durumu. `claimed`: tick slot için seçti,
+ * işçi henüz başlamadı. `uploading`: işçi baytları gönderiyor (kurtarma
+ * `uploadUri`dan devam eder). `failed`: geçici, `attempts < 3` iken video
+ * yeniden aday. `failed_permanent`: platform reddetti; saklama "tamam" sayar.
+ */
+enum PublicationStatus {
+  claimed
+  uploading
+  published
+  failed
+  failed_permanent
+}
+
+/**
+ * V13 — bir postun YouTube/TikTok'taki yayını. Instagram bu tabloya
+ * GİRMEZ: onun yayın kilidi, kurtarma yolları ve sonuç kancaları
+ * `Post.publishStatus` üzerinde canlıda oturmuş durumda; taşımak sıcak yola
+ * dokunmak demekti (V13 §6).
+ */
+model PostPublication {
+  id          String            @id @default(cuid())
+  postId      String
+  post        Post              @relation(fields: [postId], references: [id])
+  clientId    String
+  client      Client            @relation(fields: [clientId], references: [id])
+  platform    Platform
+  status      PublicationStatus @default(claimed)
+  /** Seçildiği slotun UTC anı; "aynı gün başka platformda" kuralı buna bakar. */
+  slotAt      DateTime
+  attempts    Int               @default(0)
+  /** YouTube videoId / TikTok publish_id. */
+  externalId  String?
+  /**
+   * YouTube yükleme oturumunun adresi. Yükleme başlamadan ÖNCE yazılır:
+   * bağlantı koparsa kurtarma buna "ne kadarını aldın" diye sorar; baştan
+   * yüklemek mükerrer video demekti.
+   */
+  uploadUri   String?
+  publishedAt DateTime?
+  error       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([postId, platform])
+  @@index([clientId, status])
+}
+
+enum ChannelStatus {
+  connected
+  revoked
+}
+
+/** V13 — müşterinin portaldan bağladığı YouTube/TikTok hesabı. */
+model ClientChannel {
+  id                String        @id @default(cuid())
+  clientId          String
+  client            Client        @relation(fields: [clientId], references: [id])
+  platform          Platform
+  /** `enc:v1:` önekli (crypto.ts). Kanal kesilince boşaltılır. */
+  refreshToken      String?
+  externalAccountId String?
+  displayName       String?
+  status            ChannelStatus @default(connected)
+  connectedAt       DateTime      @default(now())
+  revokedAt         DateTime?
+
+  @@unique([clientId, platform])
+}
+
+/**
+ * V13 — YouTube/TikTok saatleri. Günler `PublishSettings.days`ten gelir
+ * (kullanıcı kararı: platformlar yalnızca saatte ayrışır). Satır yoksa ya da
+ * `enabled` kapalıysa o platform için hiç slot üretilmez.
+ */
+model PlatformSchedule {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id])
+  platform  Platform
+  /** "HH:MM", `PublishSettings.timezone`a göre yerel. */
+  slots     String[] @default([])
+  enabled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([clientId, platform])
+}
+
+/**
+ * V13 — OAuth `state`i, tek kullanımlık. Çerez değil tablo: iOS PWA'da
+ * sağlayıcıdan dönüş ayrı bir çerez kavanozunda açılabiliyor, oturum çerezi
+ * oraya gelmeyebilir. Müşteri `state`ten okunur; kayıt koşullu silinerek
+ * tüketilir (yarışta tek kazanan).
+ */
+model OAuthState {
+  /** `state`in sha256'sı — ham değer DB'de durmaz. */
+  stateHash    String   @id
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id])
+  platform     Platform
+  /** PKCE verifier, `enc:v1:` önekli. */
+  codeVerifier String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
 }
 
 /**
@@ -596,6 +723,24 @@ model Post {
    * sırasıyla (`ads.ts > compareAds`).
    */
   adPosition    Float?
+
+  // ─── V13 — çok platform (K37) ───────────────────────────────────────────
+  /**
+   * Arşiv videosu: telefondaki eski, ZATEN Instagram'da olan video. Yalnızca
+   * YouTube/TikTok'a gider; `queuePosition` hep null, böylece Instagram'ın
+   * kuyruk sorguları onu kendiliğinden görmez. Portal video kapsamı ayrıca
+   * `isArchive: false` ile süzülüyor — yoksa "kuyruk dışı" listesine ve 3
+   * günlük silmeye düşerdi (`client-scoped-db`).
+   */
+  isArchive       Boolean  @default(false)
+  /**
+   * Arşiv sırası, `adPosition` deseni ve gerekçesi (K36): konum taslakta
+   * seçim sırasıyla verilir ki paralel tamamlanan yüklemeler sırayı bozmasın.
+   */
+  archivePosition Float?
+  /** YouTube başlığı (≤ 100). Caption üretimi doldurur, portal düzenler. */
+  youtubeTitle    String?
+  publications    PostPublication[]
 
   @@index([agencyId])
   @@index([clientId])

@@ -3,16 +3,18 @@ import { db } from "@/lib/db";
 import { DELETABLE_OUTSIDE, deleteOutsideVideo } from "@/lib/client-scoped-db";
 import { deleteOwnedObjects } from "@/lib/r2-cleanup";
 import { r2Configured } from "@/lib/storage-r2";
-import { OUTSIDE_TTL_MS, PUBLISHED_VIDEO_TTL_MS } from "@/lib/retention-rules";
+import { OUTSIDE_TTL_MS, PUBLISHED_VIDEO_TTL_MS, fileReleaseAt } from "@/lib/retention-rules";
 import type { WakeKind } from "@/lib/queue-wake";
 
 /**
  * Video kuyruğu (V9) — R2 depolama temizliği. İki iş:
  *
- *   • Yayınlanan video (`published`/`duplicate`) yayından 2 gün sonra
- *     "arşivlenir": mp4 ve ilk kare DIŞINDAKİ kareler R2'den silinir, satır
- *     kalır (geçmiş ve mükerrer yayın koruması ona bakıyor). İlk kare kapak
- *     olarak geçmiş listesinde görünmeye devam eder. Instagram'da kopyası var.
+ *   • Yayınlanan video yayından 2 gün sonra "arşivlenir": mp4 ve ilk kare
+ *     DIŞINDAKİ kareler R2'den silinir, satır kalır (geçmiş ve mükerrer yayın
+ *     koruması ona bakıyor). İlk kare kapak olarak geçmiş listesinde görünmeye
+ *     devam eder. V13'ten beri "yayınlandı" = müşterinin beklenen bütün
+ *     platformlarında; birinde çıkıp ötekileri bekleyen video en geç 7 gün
+ *     durur, arşiv videosu iki platformu da bekler (`fileReleaseAt`).
  *   • Kuyruk dışı video (reddedilen ya da çıkarılan) `outsideAt`ten 3 gün
  *     sonra tamamen silinir: satır + tüm nesneler, portalın "Sil" düğmesiyle
  *     aynı yoldan (`deleteOutsideVideo`).
@@ -37,6 +39,8 @@ import type { WakeKind } from "@/lib/queue-wake";
  * yayından sonra koşuyor; kalanlar bir sonraki koşuya kalır.
  */
 const RUN_LIMIT = 20;
+/** Saklama kararı için bir koşuda taranan aday sayısı (bkz. `archivePublished`). */
+const SCAN_LIMIT = 200;
 
 const DONE = { in: ["published" as const, "duplicate" as const] };
 
@@ -87,33 +91,74 @@ export async function runMediaRetention(now: Date = new Date()): Promise<MediaRe
 }
 
 async function archivePublished(now: Date, stats: MediaRetentionStats): Promise<void> {
+  // Kaba ön süzgeç: en kısa süre (K30, 2 gün) dolmamışsa hiçbir kural silmez.
+  // Kesin karar `fileReleaseAt`te — V13'te bir video bir platformda çıkıp
+  // diğerlerini 7 güne kadar bekleyebiliyor.
   const cutoff = new Date(now.getTime() - PUBLISHED_VIDEO_TTL_MS);
   const rows = await db.post.findMany({
     where: {
       source: "portal",
-      publishStatus: DONE,
       videoKey: { not: null },
-      // `duplicate`te `publishedAt` boş kalabiliyor; son değişiklik yedek
-      // (`videoArchivesAt` ekrandaki sayacı aynı kuralla hesaplıyor).
-      OR: [{ publishedAt: { lt: cutoff } }, { publishedAt: null, updatedAt: { lt: cutoff } }],
+      OR: [
+        // `duplicate`te `publishedAt` boş kalabiliyor; son değişiklik yedek
+        // (`videoArchivesAt` ekrandaki sayacı aynı kuralla hesaplıyor).
+        { publishStatus: DONE, OR: [{ publishedAt: { lt: cutoff } }, { publishedAt: null, updatedAt: { lt: cutoff } }] },
+        {
+          publications: {
+            some: { status: { in: ["published", "failed_permanent"] }, updatedAt: { lt: cutoff } },
+          },
+        },
+      ],
     },
     orderBy: { updatedAt: "asc" },
-    take: RUN_LIMIT,
-    select: { id: true, clientId: true, videoKey: true, frameKeys: true },
+    // Karar JS'te: 7 günü bekleyen satırlar ilk sıraları tutup silinmesi gereken
+    // videoları her koşuda dışarıda bırakmasın diye pencere geniş.
+    take: SCAN_LIMIT,
+    select: {
+      id: true,
+      clientId: true,
+      videoKey: true,
+      frameKeys: true,
+      isArchive: true,
+      publishStatus: true,
+      publishedAt: true,
+      updatedAt: true,
+      publications: { select: { platform: true, status: true, publishedAt: true, updatedAt: true } },
+    },
   });
+  if (rows.length === 0) return;
 
+  const active = await activeOtherPlatforms([...new Set(rows.map((row) => row.clientId))]);
+  let done = 0;
   for (const row of rows) {
+    if (done >= RUN_LIMIT) break;
+    const igDone = row.publishStatus === "published" || row.publishStatus === "duplicate";
+    const releaseAt = fileReleaseAt({
+      isArchive: row.isArchive,
+      instagramDoneAt: igDone ? (row.publishedAt ?? row.updatedAt) : null,
+      publications: row.publications,
+      activeOthers: active.get(row.clientId) ?? [],
+    });
+    if (!releaseAt || releaseAt > now) continue;
     try {
       // Koşul okunan anahtar: arada başka bir koşu arşivlediyse sayaç 0 ve
-      // nesneler ikinci kez silinmeye çalışılmaz.
+      // nesneler ikinci kez silinmeye çalışılmaz. V13: yükleme sürerken
+      // (Instagram ya da YouTube/TikTok dosyayı çekiyorken) silinmez.
       const updated = await db.post.updateMany({
-        where: { id: row.id, source: "portal", publishStatus: DONE, videoKey: row.videoKey },
+        where: {
+          id: row.id,
+          source: "portal",
+          videoKey: row.videoKey,
+          publishStatus: { not: "publishing" },
+          publications: { none: { status: { in: ["claimed", "uploading"] } } },
+        },
         data: { videoKey: null, frameKeys: row.frameKeys.slice(0, 1) },
       });
       if (updated.count !== 1) continue;
+      done += 1;
       const removed = await deleteOwnedObjects(
         row.clientId,
-        [row.videoKey, ...row.frameKeys.slice(1)],
+        [row.videoKey!, ...row.frameKeys.slice(1)],
         "media-retention"
       );
       stats.archived += 1;
@@ -123,6 +168,32 @@ async function archivePublished(now: Date, stats: MediaRetentionStats): Promise<
       console.error(`[media-retention] arşivlenemedi (post=${row.id}):`, (error as Error).message);
     }
   }
+}
+
+/**
+ * Müşteri başına bağlı ve açık YouTube/TikTok platformları — saklama kuralı
+ * "beklenen her platform tamam mı" diye soruyor; bağlı olmayan platform
+ * beklenmez.
+ */
+async function activeOtherPlatforms(clientIds: string[]): Promise<Map<string, ("youtube" | "tiktok")[]>> {
+  const [channels, schedules] = await Promise.all([
+    db.clientChannel.findMany({
+      where: { clientId: { in: clientIds }, status: "connected" },
+      select: { clientId: true, platform: true },
+    }),
+    db.platformSchedule.findMany({
+      where: { clientId: { in: clientIds }, enabled: true },
+      select: { clientId: true, platform: true },
+    }),
+  ]);
+  const enabled = new Set(schedules.map((s) => `${s.clientId}:${s.platform}`));
+  const out = new Map<string, ("youtube" | "tiktok")[]>();
+  for (const channel of channels) {
+    if (channel.platform === "instagram") continue;
+    if (!enabled.has(`${channel.clientId}:${channel.platform}`)) continue;
+    out.set(channel.clientId, [...(out.get(channel.clientId) ?? []), channel.platform]);
+  }
+  return out;
 }
 
 async function purgeOutside(now: Date, stats: MediaRetentionStats): Promise<void> {

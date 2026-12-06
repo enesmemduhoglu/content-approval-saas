@@ -29,6 +29,19 @@ Plan, kararlar ve **oturum devri** burada DEĞİL:
 [`KARARLAR.md`](docs/video-kuyrugu/KARARLAR.md) · [`V7-pwa.md`](docs/video-kuyrugu/V7-pwa.md).
 Buraya yalnızca sıradaki geliştirmeler düşülür.
 
+- [ ] **V13 çok platform — YouTube Shorts + TikTok (K37).** Tasarım:
+      [`V13-coklu-platform.md`](docs/video-kuyrugu/V13-coklu-platform.md), kod yok.
+      İlk adım elle ve uzun: Google (ayrı proje, OAuth doğrulaması, YouTube API
+      denetimi + kota) ve TikTok (Content Posting API denetimi) başvuruları.
+      V13a (temel: göç, seçici, saklama kuralı) `feat/v13a-coklu-platform-temeli`
+      branch'inde commit edildi, push/PR bekliyor. Sonra V13b YouTube → V13c arşiv → V13d TikTok.
+      Bilinçli olarak V13a dışında bırakılanlar:
+      - portalın "videon N gün sonra silinir" sayacı (`videoArchivesAt`) hâlâ
+        yalnız Instagram'a bakıyor: kanalsız müşteride doğru, V13c'de platformlu olur;
+      - YouTube/TikTok yetim SlotRun kapatma: V13b'de, işçiyle birlikte.
+      Göçten önce prod'un yedeği alındı: Neon branch `yedek-v13a-oncesi-2026-12-06`
+      (`br-winter-butterfly-avsn5zi3`, compute'suz). V13a canlıda birkaç gün sorunsuz
+      koşunca silinmeli (ücretsiz planın branch sayısından yiyor).
 - [ ] **V12 reklam görselleri — ilk canlı reklam (K36).** Kod master'da (#101,
       #102). Instagram'ın R2 imzalı URL'den görsel çektiği doğrulandı (2026-11-25).
       56 görsel havuza yüklendi (`scripts/reklam-yukle.mjs`). Kalan: portalda

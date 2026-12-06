@@ -95,8 +95,9 @@ describe("tick: yayın ortasında DB kopması", () => {
     const { agency, client } = await seed();
     const post = await createQueuePost(agency.id, client.id);
     mockCreateReel.mockRejectedValue(new IGError("Instagram API'ye ulaşılamadı"));
+    // `claimPostForSlot` V13'ten beri seçim kilidinin transaction istemcisiyle
+    // yazıyor (`withClientPickLock`), bu spy'dan geçmiyor: ilk çağrı yayın kilidi.
     vi.mocked(db.post.updateMany)
-      .mockImplementationOnce(realUpdateMany as never) // claimPostForSlot
       .mockImplementationOnce(realUpdateMany as never) // yayın kilidi
       .mockRejectedValueOnce(connectionLost()); // markFailed
 

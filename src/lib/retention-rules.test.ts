@@ -4,6 +4,7 @@ import {
   PUBLISHED_VIDEO_TTL_MS,
   calendarDaysUntil,
   deletionLabel,
+  fileReleaseAt,
   outsideDeletesAt,
   videoArchivesAt,
   videoStaysLabel,
@@ -64,5 +65,81 @@ describe("metinler", () => {
     expect(videoStaysLabel(2)).toBe("Video 2 gün daha burada");
     expect(videoStaysLabel(1)).toBe("Video 1 gün daha burada");
     expect(videoStaysLabel(0)).toBe("Video bugün kaldırılacak");
+  });
+});
+
+describe("fileReleaseAt (V13)", () => {
+  const d = (iso: string) => new Date(iso);
+  const ig = d("2026-12-01T09:00:00Z");
+  const pub = (
+    platform: "youtube" | "tiktok",
+    status: "published" | "failed_permanent" | "uploading" | "claimed" | "failed",
+    iso: string
+  ) => ({ platform, status, publishedAt: status === "published" ? d(iso) : null, updatedAt: d(iso) });
+
+  it("yalnız Instagram'lı müşteride bugünkü kural: yayından 2 gün sonra", () => {
+    expect(fileReleaseAt({ isArchive: false, instagramDoneAt: ig, publications: [], activeOthers: [] })).toEqual(
+      d("2026-12-03T09:00:00Z")
+    );
+  });
+
+  it("bütün platformlar tamamsa sonuncusundan 2 gün sonra", () => {
+    expect(
+      fileReleaseAt({
+        isArchive: false,
+        instagramDoneAt: ig,
+        publications: [pub("youtube", "published", "2026-12-02T09:00:00Z"), pub("tiktok", "failed_permanent", "2026-12-04T09:00:00Z")],
+        activeOthers: ["youtube", "tiktok"],
+      })
+    ).toEqual(d("2026-12-06T09:00:00Z"));
+  });
+
+  it("bir platform eksikse ilk yayından 7 gün sonra", () => {
+    expect(
+      fileReleaseAt({
+        isArchive: false,
+        instagramDoneAt: null,
+        publications: [pub("youtube", "published", "2026-12-02T09:00:00Z")],
+        activeOthers: ["youtube", "tiktok"],
+      })
+    ).toEqual(d("2026-12-09T09:00:00Z"));
+  });
+
+  it("bağlı olmayan platform beklenmez", () => {
+    expect(
+      fileReleaseAt({
+        isArchive: false,
+        instagramDoneAt: ig,
+        publications: [pub("youtube", "published", "2026-12-02T09:00:00Z")],
+        activeOthers: ["youtube"],
+      })
+    ).toEqual(d("2026-12-04T09:00:00Z"));
+  });
+
+  it("arşiv videosu 7 günde silinmez, iki platform tamamlanınca silinir", () => {
+    const half = { isArchive: true, instagramDoneAt: null, activeOthers: ["youtube", "tiktok"] as ("youtube" | "tiktok")[] };
+    expect(fileReleaseAt({ ...half, publications: [pub("youtube", "published", "2026-11-01T09:00:00Z")] })).toBeNull();
+    expect(
+      fileReleaseAt({
+        ...half,
+        publications: [pub("youtube", "published", "2026-11-01T09:00:00Z"), pub("tiktok", "published", "2026-11-02T09:00:00Z")],
+      })
+    ).toEqual(d("2026-11-04T09:00:00Z"));
+  });
+
+  it("bağlı platformu olmayan arşiv videosu beklemede kalır", () => {
+    expect(fileReleaseAt({ isArchive: true, instagramDoneAt: null, publications: [], activeOthers: [] })).toBeNull();
+  });
+
+  it("hiçbir yerde yayınlanmamış video silinmez; yolda olan yayın tamam sayılmaz", () => {
+    expect(fileReleaseAt({ isArchive: false, instagramDoneAt: null, publications: [], activeOthers: [] })).toBeNull();
+    expect(
+      fileReleaseAt({
+        isArchive: false,
+        instagramDoneAt: ig,
+        publications: [pub("youtube", "uploading", "2026-12-02T09:00:00Z")],
+        activeOthers: ["youtube"],
+      })
+    ).toEqual(d("2026-12-08T09:00:00Z"));
   });
 });

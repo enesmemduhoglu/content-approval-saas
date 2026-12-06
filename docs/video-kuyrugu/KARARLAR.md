@@ -404,6 +404,34 @@ Görsel JPEG olmak zorunda (Instagram `image_url`), ≤ 8 MB, oran 4:5…1.91:1.
 yüklemede sunucuda, JPEG başlığından okunur (`jpeg-size.ts`). Yayınlanan
 reklamın görseli silinmez: geçmişte kapak olarak kalır, 50 görsel ≈ 100 MB.
 
+### K37 · 2026-12-06 · Çok platform: YouTube + TikTok, aynı gün farklı video, arşiv (V13)
+Furkan'ın telefonu doluyor. Instagram'da yayınlanmış ~150 videoyu YouTube
+Shorts'a ve TikTok'a da koyup silmek istiyor. Kullanıcı kararları:
+- **Instagram değişmez** (günde 2). YouTube önce, TikTok sonra.
+- **Aynı gün aynı video yok.** Tek havuzdan platform başına sıra: arşiv
+  (yalnız YouTube/TikTok) → taze → tekrar → boş slot. Kıtlıkta tekrar kabul.
+- **X = 1 takvim günü** (müşteri saat dilimi, 24 saat değil). **Instagram
+  rezervi 3 gün:** YouTube/TikTok, Instagram'ın önümüzdeki 3 gününün taze
+  videolarına dokunamaz.
+- **Arşiv** hem YouTube'a hem TikTok'a gider, Instagram'a asla. Geçici bölüm:
+  bitince portaldan kalkar.
+- **R2'ye ödeme yok.** Arşiv, K35'in 9 GB tavanının altında, kuyruğa pay
+  bırakarak boş alanla sınırlı yüklenir.
+- **YouTube/TikTok saatlerini kullanıcı seçer** (slot sayısı = günlük video).
+  Arşiv dönemi hedefi günde 4–5.
+- **Tekrar için tutma 7 gün:** tüm etkin platformlara gitmemiş videonun mp4'ü
+  2 değil 7 gün sonra silinir (K30 genişler). Arşiv videosu bu sayaçtan muaf,
+  iki platform tamamlanınca silinir.
+- **Vercel'de kalınır.** Fluid açık, Hobby proje varsayılanı 300 sn. 60 sn
+  kodun seçimi. Yükleme tick'te değil, ayrı 300 sn'lik route'ta.
+
+Seçilmeyenler:
+- Cloudflare'e taşıma: tek iş için OpenNext + Prisma + NextAuth riski.
+- Her videoyu her platforma koymak: kullanıcı aynı gün farklı içerik istedi.
+- R2'yi ücretli katmana geçirmek: kullanıcı kararı.
+
+Ayrıntı ve teknik öneri: [`V13-coklu-platform.md`](V13-coklu-platform.md).
+
 ---
 
 ## Açık sorular

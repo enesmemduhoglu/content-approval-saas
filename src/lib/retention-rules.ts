@@ -30,7 +30,7 @@ export function videoArchivesAt(publishedAt: Date | null, updatedAt: Date): Date
 }
 
 /** Takvim günü, verilen saat diliminde: "2026-09-25" (en-CA biçimi YYYY-MM-DD). */
-function dayKey(at: Date, timezone: string): string {
+export function dayKey(at: Date, timezone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone,
     year: "numeric",
@@ -64,4 +64,70 @@ export function deletionLabel(days: number): string {
 export function videoStaysLabel(days: number): string {
   if (days <= 0) return "Video bugün kaldırılacak";
   return `Video ${days} gün daha burada`;
+}
+
+// ─── V13 — çok platform (K37) ─────────────────────────────────────────────
+
+/**
+ * Tüm platformlara gitmemiş videonun dosyası ilk yayından bu kadar sonra
+ * silinir (kullanıcı kararı). Bu süre boyunca başka platform onu "tekrar"
+ * olarak alabilir; sonrası R2'nin 9 GB tavanına yük olurdu.
+ */
+export const REPEAT_VIDEO_TTL_MS = 7 * DAY_MS;
+
+export type ReleaseInput = {
+  isArchive: boolean;
+  /** Instagram'da yayın anı (`published`/`duplicate`); çıkmadıysa null. */
+  instagramDoneAt: Date | null;
+  publications: {
+    platform: "instagram" | "youtube" | "tiktok";
+    status: "claimed" | "uploading" | "published" | "failed" | "failed_permanent";
+    publishedAt: Date | null;
+    updatedAt: Date;
+  }[];
+  /** Müşterinin bağlı ve açık YouTube/TikTok platformları. */
+  activeOthers: ("youtube" | "tiktok")[];
+};
+
+/**
+ * Videonun dosyasının (mp4 + kapak dışı kareler) silinebileceği an; hiç
+ * silinmeyecekse `null`.
+ *
+ *   • Beklenen her platform tamam (yayınlandı ya da kalıcı reddedildi) →
+ *     sonuncusundan `PUBLISHED_VIDEO_TTL_MS` (2 gün, K30) sonra. Yalnız
+ *     Instagram'ı olan müşteride bu bugünkü kuralın ta kendisi.
+ *   • Değilse, arşiv dışı video ilk yayından `REPEAT_VIDEO_TTL_MS` (7 gün)
+ *     sonra: tekrar adaylığı biter.
+ *   • Arşiv videosu 7 gün sayacından MUAF — tek amacı iki platforma da
+ *     gitmek; YouTube kotasının dolduğu bir gün TikTok'a gitmeden silinmemeli.
+ *     Hiç bağlı platform yoksa beklemede kalır.
+ *
+ * TikTok taslağa teslim edildiyse "yayınlandı" sayılır: baytlar TikTok'ta.
+ */
+export function fileReleaseAt(input: ReleaseInput): Date | null {
+  const done = new Map<string, number>();
+  if (input.instagramDoneAt && !input.isArchive) {
+    done.set("instagram", input.instagramDoneAt.getTime());
+  }
+  let firstPublished: number | null = input.instagramDoneAt?.getTime() ?? null;
+  for (const p of input.publications) {
+    if (p.platform === "instagram") continue;
+    if (p.status === "published") {
+      const t = (p.publishedAt ?? p.updatedAt).getTime();
+      done.set(p.platform, t);
+      firstPublished = firstPublished === null ? t : Math.min(firstPublished, t);
+    } else if (p.status === "failed_permanent") {
+      done.set(p.platform, p.updatedAt.getTime());
+    }
+  }
+
+  const required: string[] = input.isArchive
+    ? [...input.activeOthers]
+    : ["instagram", ...input.activeOthers];
+  if (required.length > 0 && required.every((platform) => done.has(platform))) {
+    const last = Math.max(...required.map((platform) => done.get(platform)!));
+    return new Date(last + PUBLISHED_VIDEO_TTL_MS);
+  }
+  if (input.isArchive || firstPublished === null) return null;
+  return new Date(firstPublished + REPEAT_VIDEO_TTL_MS);
 }

@@ -1,6 +1,7 @@
-import { Prisma, type SlotKind, type SlotOutcome } from "@prisma/client";
+import { Prisma, type Platform, type SlotKind, type SlotOutcome } from "@prisma/client";
 import { db } from "@/lib/db";
 import { SLOT_WINDOW_MS } from "@/lib/queue";
+import type { PickCandidate } from "@/lib/platform-pick";
 import { ORPHAN_SLOT_DETAIL, orphanSlotRunAction } from "@/lib/publish-recovery";
 
 /**
@@ -45,10 +46,13 @@ export type QueueClient = Awaited<ReturnType<typeof findQueueClients>>[number];
 export async function recentSlotRunTimes(
   clientId: string,
   since: Date,
-  kind: SlotKind = "video"
+  kind: SlotKind = "video",
+  // V13: YouTube/TikTok slotu Instagram'ınkiyle aynı ana düşebilir; platform
+  // süzülmezse biri ötekinin slotunu "işlendi" sayar.
+  platform: Platform = "instagram"
 ): Promise<Date[]> {
   const runs = await db.slotRun.findMany({
-    where: { clientId, slotAt: { gte: since }, kind },
+    where: { clientId, slotAt: { gte: since }, kind, platform },
     select: { slotAt: true },
   });
   return runs.map((run) => run.slotAt);
@@ -65,7 +69,7 @@ export async function recentSlotRunTimes(
 export async function claimSlotRun(
   clientId: string,
   slotAt: Date,
-  init: { outcome?: SlotOutcome; detail?: string; kind?: SlotKind } = {}
+  init: { outcome?: SlotOutcome; detail?: string; kind?: SlotKind; platform?: Platform } = {}
 ): Promise<boolean> {
   try {
     await db.slotRun.create({
@@ -73,6 +77,7 @@ export async function claimSlotRun(
         clientId,
         slotAt,
         kind: init.kind ?? "video",
+        platform: init.platform ?? "instagram",
         outcome: init.outcome ?? null,
         detail: init.detail ?? null,
       },
@@ -91,9 +96,10 @@ export async function attachPostToSlotRun(
   clientId: string,
   slotAt: Date,
   postId: string,
-  kind: SlotKind = "video"
+  kind: SlotKind = "video",
+  platform: Platform = "instagram"
 ): Promise<void> {
-  await db.slotRun.updateMany({ where: { clientId, slotAt, kind }, data: { postId } });
+  await db.slotRun.updateMany({ where: { clientId, slotAt, kind, platform }, data: { postId } });
 }
 
 /**
@@ -106,10 +112,11 @@ export async function finishSlotRun(
   clientId: string,
   slotAt: Date,
   data: { outcome: SlotOutcome; postId?: string | null; detail?: string | null },
-  kind: SlotKind = "video"
+  kind: SlotKind = "video",
+  platform: Platform = "instagram"
 ): Promise<void> {
   await db.slotRun.updateMany({
-    where: { clientId, slotAt, kind, outcome: null },
+    where: { clientId, slotAt, kind, platform, outcome: null },
     data: {
       outcome: data.outcome,
       ...(data.postId !== undefined ? { postId: data.postId } : {}),
@@ -130,7 +137,9 @@ export async function recordSlotOutcomeForPost(
   detail?: string | null
 ): Promise<void> {
   await db.slotRun.updateMany({
-    where: { postId, outcome: null },
+    // V13: aynı postun YouTube/TikTok slotu da açık olabilir; Instagram
+    // yayınının sonucu onları kapatmamalı (sonuçlarını kendi işçileri yazar).
+    where: { postId, outcome: null, platform: "instagram" },
     data: { outcome, detail: detail ? detail.slice(0, 500) : null },
   });
 }
@@ -150,7 +159,13 @@ export async function closeOrphanSlotRuns(
   olderThanMs: number = ORPHAN_SLOT_RUN_MS
 ): Promise<number> {
   const runs = await db.slotRun.findMany({
-    where: { outcome: null, createdAt: { lte: new Date(now.getTime() - olderThanMs) } },
+    // V13: karar Instagram postunun `publishStatus`una bakıyor; YouTube/TikTok
+    // satırlarının yetimliği yayın kaydından okunur (V13b).
+    where: {
+      outcome: null,
+      platform: "instagram",
+      createdAt: { lte: new Date(now.getTime() - olderThanMs) },
+    },
     select: { id: true, outcome: true, createdAt: true, postId: true },
     take: 50,
   });
@@ -197,6 +212,62 @@ export function loadQueue(clientId: string) {
 export type QueuePost = Awaited<ReturnType<typeof loadQueue>>[number];
 
 /**
+ * V13 — müşteri başına seçim kilidi. "Bu video bugün başka platforma gitti mi"
+ * sorusu ile sahiplenme arasında başka bir tick (aynı ana düşen YouTube/TikTok
+ * slotu, eşzamanlı takip) araya girerse iki platform aynı gün aynı videoyu
+ * alırdı. Satır kilidi yetmiyor: soru "hangi satır" değil "bu müşterinin
+ * bugünkü dağılımı". Transaction kapsamlı advisory lock commit'te kendiliğinden
+ * bırakılır; ağ koparsa da Postgres oturumla birlikte düşürür, takılı kalmaz.
+ */
+export function withClientPickLock<T>(
+  clientId: string,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>
+): Promise<T> {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${clientId}))`;
+    return fn(tx);
+  });
+}
+
+/**
+ * V13 — `pickForPlatform`in adayları: kuyruktaki videolar ve arşiv, her
+ * platformdaki yayın kayıtlarıyla. Dosyası silinmiş, çıkmış video baştan
+ * elenir (tekrar adayı olamaz) — yoksa geçmişteki yüzlerce yayın her slotta
+ * yeniden okunurdu.
+ */
+export async function loadPickCandidates(
+  clientId: string,
+  client: Prisma.TransactionClient = db
+): Promise<(PickCandidate & { status: QueuePost["status"] })[]> {
+  const rows = await client.post.findMany({
+    where: {
+      clientId,
+      source: "portal",
+      isAd: false,
+      OR: [{ queuePosition: { not: null } }, { isArchive: true }],
+      AND: [{ OR: [{ publishStatus: "idle" }, { videoKey: { not: null } }] }],
+    },
+    select: {
+      id: true,
+      isArchive: true,
+      queuePosition: true,
+      archivePosition: true,
+      createdAt: true,
+      captionStatus: true,
+      status: true,
+      publishStatus: true,
+      slotAt: true,
+      publishedAt: true,
+      videoKey: true,
+      publications: {
+        select: { platform: true, status: true, slotAt: true, publishedAt: true, attempts: true },
+      },
+    },
+  });
+  return rows.map(({ videoKey, ...row }) => ({ ...row, hasFile: videoKey !== null }));
+}
+
+/**
  * Bir sahiplenmenin "bayat" sayılacağı süre. Pencereden (1 saat) uzun: aynı
  * pencere içindeki iki slot aynı postu asla birlikte sahiplenemez.
  */
@@ -214,14 +285,17 @@ const POST_CLAIM_STALE_MS = 2 * SLOT_WINDOW_MS;
  * `slotAt` dolu ama eski bir post (ör. hatadan sonra portaldan "tekrar dene"
  * ile `idle`a dönmüş) yeniden sahiplenilebilir; eşik `POST_CLAIM_STALE_MS`.
  */
-export async function claimPostForSlot(input: {
-  clientId: string;
-  postId: string;
-  slotAt: Date;
-  now: Date;
-}): Promise<boolean> {
+export async function claimPostForSlot(
+  input: {
+    clientId: string;
+    postId: string;
+    slotAt: Date;
+    now: Date;
+  },
+  client: Prisma.TransactionClient = db
+): Promise<boolean> {
   const staleBefore = new Date(input.now.getTime() - POST_CLAIM_STALE_MS);
-  const result = await db.post.updateMany({
+  const result = await client.post.updateMany({
     where: {
       id: input.postId,
       clientId: input.clientId,

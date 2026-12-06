@@ -155,6 +155,12 @@ export function getScopedDb(session: ScopedSession) {
           await tx.clientUser.deleteMany({ where: { clientId: id } });
           await tx.slotRun.deleteMany({ where: { clientId: id } });
           await tx.publishSettings.deleteMany({ where: { clientId: id } });
+          // V13 tabloları da Client'a RESTRICT FK ile bağlı (postsuz müşteride
+          // yayın kaydı olamaz ama kanal, saat ve OAuth state olabilir).
+          await tx.postPublication.deleteMany({ where: { clientId: id } });
+          await tx.clientChannel.deleteMany({ where: { clientId: id } });
+          await tx.platformSchedule.deleteMany({ where: { clientId: id } });
+          await tx.oAuthState.deleteMany({ where: { clientId: id } });
           const result = await tx.client.deleteMany({ where: { id, agencyId } });
           return result.count;
         });
@@ -700,6 +706,8 @@ export function getScopedDb(session: ScopedSession) {
           await tx.approvalAudit.deleteMany({ where: { postId: post.id } });
           await tx.postImage.deleteMany({ where: { postId: post.id } });
           await tx.approvalLink.deleteMany({ where: { postId: post.id } });
+          // V13: YouTube/TikTok yayın kaydı da RESTRICT FK ile bağlı.
+          await tx.postPublication.deleteMany({ where: { postId: post.id } });
           // Kapsam son adımda da tekrarlanır — transaction içinde bile.
           await tx.post.deleteMany({ where: { id: post.id, agencyId } });
         });
