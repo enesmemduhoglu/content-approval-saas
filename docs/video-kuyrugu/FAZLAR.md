@@ -7,7 +7,32 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-06 (V13 tasarımı)
+- **Son güncelleme:** 2026-12-06 (V13a kodu, commit bekliyor)
+- **2026-12-06 V13a — çok platform temeli** (`feat/v13a-coklu-platform-temeli`,
+  `docs/v13-coklu-platform`tan dallandı; push/PR yok). Kanal bağlı değilken
+  davranış değişmez.
+  - Göç `20261206120000_coklu_platform`, toplayıcı: `PostPublication`,
+    `ClientChannel`, `PlatformSchedule`, `OAuthState`, `Post.isArchive/
+    archivePosition/youtubeTitle`, `SlotRun.platform`. UNIQUE `(clientId, slotAt,
+    kind)` → `+platform`; yenisi kurulmadan eskisi düşmüyor (SQL elle sıralandı).
+    Boş DB ve 150 yayın + 35 kuyruk + reklam + 151 SlotRun'lı prod-benzeri DB'de
+    sınandı, ikisinde de `migrate diff` "No difference detected".
+  - `platform-pick.ts` (saf): arşiv → taze (IG rezervi) → tekrar → boş;
+    `instagramReserve`.
+  - Tick'in Instagram slotu yeni seçiciye ve müşteri kilidine geçti
+    (`withClientPickLock`, `pg_advisory_xact_lock`).
+  - SlotRun yardımcıları platformlu; `recordSlotOutcomeForPost` ve
+    `closeOrphanSlotRuns` yalnız Instagram.
+  - Portal kapsamı `isArchive: false`. Kuyruk listesi YouTube/TikTok'a gideni
+    göstermiyor. `DELETABLE_OUTSIDE` arşivi ve yayın kaydı olanı kapsamıyor.
+  - Saklama `fileReleaseAt`: tüm beklenen platformlar tamamsa +2 gün (K30),
+    değilse ilk yayından +7 gün, arşiv iki platformu bekler.
+  - Panel post silme ve müşteri silme yeni FK'lı tabloları temizliyor.
+  - Testler: 1862 (yeni: `platform-pick.unit` 30, `coklu-platform` 12,
+    `tick/platform` 3, `retention-rules` +7). `tsc` ve `build` temiz.
+  - **Push uyarısı:** göç içeriyor. PR'a push edildiği an preview build onu
+    prod Neon'a uygular (CLAUDE.md).
+  - **Sıradaki:** V13b (YouTube). Önce Google başvuruları (§12 adım 0).
 - **2026-12-06 V13 — çok platform tasarımı (K37), kod yok.** Furkan eski
   videolarını YouTube ve TikTok'a taşıyıp telefondan silmek istiyor. Ürün
   kararları tamam: [`V13-coklu-platform.md`](V13-coklu-platform.md) §2.
@@ -295,11 +320,11 @@ Tek sayfalık reklam görselleri videoların arasına ek paylaşım olarak çık
   - Geçmişte reklamlar videolarla aynı listede, "Reklam" rozetiyle.
   - Alt sekme çubuğu beş sekme: Kuyruk · Reklamlar · Yükle · Geçmiş · Ayarlar.
 
-### V13 — Çok platform (YouTube Shorts + TikTok) ⬜ — belge: [`V13-coklu-platform.md`](V13-coklu-platform.md) · K37
+### V13 — Çok platform (YouTube Shorts + TikTok) 🟡 — belge: [`V13-coklu-platform.md`](V13-coklu-platform.md) · K37
 Instagram bugünkü gibi sürer. YouTube ve TikTok aynı havuzdan, aynı gün farklı
 video alır ve ~150 videoluk arşivi (zaten Instagram'da) eritir. Sıra:
 0 elle başvurular (Google denetimi, TikTok denetimi) → V13a veri modeli +
-seçim algoritması → V13b YouTube → V13c arşiv → V13d TikTok.
+seçim algoritması (🟡 kod hazır, commit bekliyor) → V13b YouTube → V13c arşiv → V13d TikTok.
 
 ## Uçtan uca doğrulama senaryosu (V5)
 

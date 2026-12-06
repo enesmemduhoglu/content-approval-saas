@@ -74,6 +74,11 @@ const EDITABLE_PUBLISH = { in: ["idle" as const, "failed" as const] };
 export const DELETABLE_OUTSIDE = {
   // V12: reklamın `queuePosition`ı da null — bu tanım "kuyruk dışı VİDEO".
   isAd: false,
+  // V13: arşiv videosunun da `queuePosition`ı null ama o kuyruk dışı değil;
+  // 3 günlük silmeye düşmemeli. YouTube/TikTok'a gitmiş (ya da yolda olan)
+  // video da silinmez — oradaki yayının izi bu satır.
+  isArchive: false,
+  publications: { none: {} },
   queuePosition: null,
   status: { in: ["pending" as const, "approved" as const, "rejected" as const] },
   publishStatus: EDITABLE_PUBLISH,
@@ -188,7 +193,9 @@ export function findClientAppForLoginScreen(clientId: string) {
 
 export function getClientScopedDb(session: ClientSession) {
   const { clientId } = session;
-  const scope = { clientId, source: "portal" as const, isAd: false };
+  // V13: arşiv videoları kendi bölümünde (V13c); kuyruk, kuyruk dışı ve geçmiş
+  // listeleri onları görmez.
+  const scope = { clientId, source: "portal" as const, isAd: false, isArchive: false };
   const adScope = { clientId, source: "portal" as const, isAd: true };
 
   return {
@@ -338,7 +345,14 @@ export function getClientScopedDb(session: ClientSession) {
       /** Kuyruk: sıradaki videolar, yayınlanana kadar (hata alan da başta kalır — README §5). */
       listQueue: (): Promise<PortalVideo[]> =>
         db.post.findMany({
-          where: { ...scope, queuePosition: { not: null }, publishStatus: NOT_DONE },
+          where: {
+            ...scope,
+            queuePosition: { not: null },
+            publishStatus: NOT_DONE,
+            // V13: YouTube/TikTok'a giden (ya da yolda olan) taze video artık
+            // "sırada" değil, Geçmiş'te; 7 gün sessizce tekrar adayı kalır.
+            publications: { none: { status: { in: ["claimed", "uploading", "published"] } } },
+          },
           orderBy: [{ queuePosition: "asc" }, { createdAt: "asc" }],
           select: PORTAL_VIDEO_SELECT,
         }),

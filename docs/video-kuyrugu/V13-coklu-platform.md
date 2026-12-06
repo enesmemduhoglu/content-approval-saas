@@ -220,16 +220,18 @@ yayın kilidi, kurtarma) **taşınmaz**.
   beslemez, YouTube/TikTok tekrara ya da boş slota düşer. Arşiv boşalınca
   portal bir kez uyarır ve sıklığı düşürmeyi önerir.
 
-## 10. Açık sorular
-- **Gün kümesi:** YouTube/TikTok Instagram'ın `days`ini mi paylaşır, kendi
-  günleri mi olur? Öneri: ilk sürümde paylaşır, ayrı ayar sonra.
-- **Bağlamayı kim yapar:** portal mı (müşteri), ajans paneli mi? Öneri:
-  portal, kanal müşterinin.
-- **Kuyruk payı:** arşivin kuyruğa bırakacağı alan (öneri 2 GB).
-- **YouTube başlığı:** caption'ın ilk satırı mı, otomatik caption'ın ayrı
-  ürettiği başlık mı?
-- **Portal görünümü:** video kartlarında platform rozetleri (IG/YT/TT,
-  yayınlandı/bekliyor). Tasarım V7 kanvasına satır olarak eklenir.
+## 10. Sonradan verilen kararlar (2026-12-06, kullanıcı)
+- **Gün kümesi:** YouTube/TikTok Instagram'ın `days`ini paylaşır; platformlar
+  yalnızca saatlerde ayrışır.
+- **Bağlama:** müşteri portaldan yapar (kanal onun). Instagram ajans panelinde
+  kalır.
+- **YouTube başlığı:** otomatik caption ayrıca üretir (≤ 100), portalda
+  düzenlenebilir.
+- **Arşivin yeri:** Kuyruk ekranında "Kuyruk | Arşiv" sekmesi, Yükle'de
+  "Kuyruğa / Arşive" seçimi. Alt çubuk 5 sekmede kalır.
+- **Kuyruk payı:** 2 GB (öneri, itiraz gelmedi).
+- **Tasarım:** V7 kanvasında "V13 · Çok platform" satırı, 7 artboard
+  (https://claude.ai/artifact/WUckhyutaTLTtwo7V5CpYC).
 
 ## 11. Testler
 **Unit (saf, `pickForPlatform` + saklama kuralları):**

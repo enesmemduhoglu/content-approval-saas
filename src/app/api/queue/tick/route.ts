@@ -17,7 +17,8 @@ import { authorizeQueueRequest } from "@/lib/qstash";
 import { retentionDue, runMediaRetention, type MediaRetentionStats } from "@/lib/media-retention";
 import { reportCrash } from "@/lib/db-health";
 import { followUpDecision, parseWakeKind, scheduleFollowUp } from "@/lib/queue-wake";
-import { SLOT_LOOKBACK_MS, SLOT_WINDOW_MS, dueSlots, pickNext } from "@/lib/queue";
+import { SLOT_LOOKBACK_MS, SLOT_WINDOW_MS, dueSlots } from "@/lib/queue";
+import { pickForPlatform } from "@/lib/platform-pick";
 import {
   advanceAdCounter,
   attachPostToSlotRun,
@@ -31,11 +32,12 @@ import {
   findQueueClients,
   finishSlotRun,
   loadAdPool,
-  loadQueue,
+  loadPickCandidates,
   prepareAdForPublish,
   publishingContainerTimes,
   releaseAdClaim,
   recentSlotRunTimes,
+  withClientPickLock,
   type QueueClient,
 } from "@/lib/queue-db";
 
@@ -471,19 +473,36 @@ async function runSlot(
 
   const exclude = new Set<string>();
   for (let attempt = 0; attempt < PICK_ATTEMPTS; attempt += 1) {
-    const queue = await loadQueue(client.id);
-    const candidates = queue.filter((post) => !exclude.has(post.id));
-    const next = pickNext(candidates);
+    // V13: seçim + sahiplenme müşteri kilidi altında — aynı ana düşen
+    // YouTube/TikTok seçimi "bugün Instagram'a gitti mi"yi yarım görmesin.
+    // Kural `pickNext`le aynı (taze, kuyruk sırası); ek olarak başka
+    // platformda çıkmış ama Instagram'a hiç gitmemiş video tekrar adayı.
+    const pick = await withClientPickLock(client.id, async (tx) => {
+      const candidates = (await loadPickCandidates(client.id, tx)).filter(
+        (post) => !exclude.has(post.id)
+      );
+      const result = pickForPlatform("instagram", candidates, {
+        slotAt,
+        timezone: settings.timezone,
+        reserve: 0,
+      });
+      if (!result) return null;
+      // İki FARKLI slot aynı postu seçmiş olabilir; kaybeden sıradakine geçer.
+      const claimed = await claimPostForSlot(
+        { clientId: client.id, postId: result.post.id, slotAt, now },
+        tx
+      );
+      return { post: result.post, claimed };
+    });
 
-    if (!next) {
+    if (!pick) {
       await finishSlotRun(client.id, slotAt, { outcome: "empty", detail: "Kuyruk boş" });
       stats.empty += 1;
       await notifySlotEmpty(settings, to, slotAt, "empty", {});
       return;
     }
-
-    // İki FARKLI slot aynı postu seçmiş olabilir; kaybeden sıradakine geçer.
-    if (!(await claimPostForSlot({ clientId: client.id, postId: next.id, slotAt, now }))) {
+    const next = pick.post;
+    if (!pick.claimed) {
       exclude.add(next.id);
       continue;
     }
