@@ -155,14 +155,19 @@ export function fileProblem(file: File): string | null {
   return null;
 }
 
+/** V13c — yüklemenin gideceği yer (bkz. `portal-validation.ts > UploadTarget`). */
+export type UploadDestination = "queue" | "archive";
+
 async function requestUploads(
-  files: File[]
+  files: File[],
+  destination: UploadDestination
 ): Promise<{ ok: true; items: UploadTarget[]; issuedAt: number } | { ok: false; error: string }> {
   try {
     const res = await fetch("/api/portal/upload", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        target: destination,
         files: files.map((file) => ({ contentType: videoType(file), size: file.size, name: file.name })),
       }),
     });
@@ -178,13 +183,19 @@ async function requestUploads(
  * "Aynı video" kontrolü. Başarısız olursa (ağ, eski sunucu) yükleme
  * DURMAZ: uyarı bir kolaylık, kapı değil — hepsi eşsiz sayılır.
  */
-async function checkDuplicates(files: File[]): Promise<(DuplicateMatch | null)[]> {
+async function checkDuplicates(
+  files: File[],
+  destination: UploadDestination
+): Promise<(DuplicateMatch | null)[]> {
   const none = () => files.map(() => null);
   try {
     const res = await fetch("/api/portal/upload/check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ files: files.map((file) => ({ size: file.size, name: file.name })) }),
+      body: JSON.stringify({
+        target: destination,
+        files: files.map((file) => ({ size: file.size, name: file.name })),
+      }),
     });
     if (!res.ok) return none();
     const data = (await res.json().catch(() => ({}))) as { matches?: unknown };
@@ -283,12 +294,18 @@ function useUploadGuards(active: boolean) {
 
 type Work = { p: Prepared; entry?: { target: UploadTarget; issuedAt: number } };
 
-export function useVideoUpload(options: { onFinished?: () => void } = {}) {
+export function useVideoUpload(
+  options: { onFinished?: () => void; destination?: UploadDestination } = {}
+) {
   const [items, setItems] = useState<ItemState[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const onFinished = useRef(options.onFinished);
   onFinished.current = options.onFinished;
+  // Seçim anındaki hedef: yükleme sürerken ekrandaki seçim değişse bile
+  // başlamış toplu yükleme kendi hedefinde kalır (seçici `running`de kilitli).
+  const destination = useRef<UploadDestination>(options.destination ?? "queue");
+  destination.current = options.destination ?? "queue";
   /** Sırayla yüklenecekler; "aynı video"da "Yine de yükle" de buraya eklenir. */
   const workRef = useRef<Work[]>([]);
   /** Kararı sorulan (ya da atlanan) dosyalar — "Geri al" için atlananlar da kalır. */
@@ -503,7 +520,7 @@ export function useVideoUpload(options: { onFinished?: () => void } = {}) {
         target = undefined;
       }
       if (!target) {
-        const started = await requestUploads([p.file]);
+        const started = await requestUploads([p.file], destination.current);
         if (!started.ok) throw new Error(started.error);
         target = { target: started.items[0], issuedAt: started.issuedAt };
       }
@@ -603,7 +620,10 @@ export function useVideoUpload(options: { onFinished?: () => void } = {}) {
       // 2) "Aynı video" kontrolü — yarım kalanın devamı sorulmaz (o zaten
       //    bu dosyanın kendi taslağı).
       const fresh = prepared.filter((p) => !p.resume);
-      const matches = fresh.length > 0 ? await checkDuplicates(fresh.map((p) => p.file)) : [];
+      const matches = fresh.length > 0 ? await checkDuplicates(
+              fresh.map((p) => p.file),
+              destination.current
+            ) : [];
       fresh.forEach((p, i) => {
         const match = matches[i];
         if (!match) return;
@@ -615,7 +635,10 @@ export function useVideoUpload(options: { onFinished?: () => void } = {}) {
       const go = fresh.filter((p) => !heldRef.current.has(p.key));
       const targets = new Map<string, Work["entry"]>();
       if (go.length > 0) {
-        const started = await requestUploads(go.map((p) => p.file));
+        const started = await requestUploads(
+          go.map((p) => p.file),
+          destination.current
+        );
         if (!started.ok) {
           setError(started.error);
           for (const p of go) patch(p.key, { phase: "hata", error: "Başlatılamadı" });

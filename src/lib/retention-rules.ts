@@ -99,11 +99,17 @@ export type ReleaseInput = {
  *   • Değilse, arşiv dışı video ilk yayından `REPEAT_VIDEO_TTL_MS` (7 gün)
  *     sonra: tekrar adaylığı biter.
  *   • Arşiv videosu 7 gün sayacından MUAF — tek amacı iki platforma da
- *     gitmek; YouTube kotasının dolduğu bir gün TikTok'a gitmeden silinmemeli.
- *     Hiç bağlı platform yoksa beklemede kalır.
+ *     gitmek. Bağlı olsun olmasın YouTube VE TikTok'u bekler (2026-12-07
+ *     kullanıcı kararı): TikTok henüz bağlı değilken YouTube'dan sonra
+ *     silinseydi, müşteri telefondan sildiği eski video TikTok'a hiç
+ *     gidemezdi. Bedeli alan: arşiv TikTok gelene kadar R2'de birikir ve
+ *     yeni arşiv yüklemesini kapasite durdurur.
  *
  * TikTok taslağa teslim edildiyse "yayınlandı" sayılır: baytlar TikTok'ta.
  */
+/** Arşiv videosunun gitmesi gereken platformlar — bağlantıdan bağımsız. */
+export const ARCHIVE_PLATFORMS: ("youtube" | "tiktok")[] = ["youtube", "tiktok"];
+
 export function fileReleaseAt(input: ReleaseInput): Date | null {
   const done = new Map<string, number>();
   if (input.instagramDoneAt && !input.isArchive) {
@@ -121,9 +127,7 @@ export function fileReleaseAt(input: ReleaseInput): Date | null {
     }
   }
 
-  const required: string[] = input.isArchive
-    ? [...input.activeOthers]
-    : ["instagram", ...input.activeOthers];
+  const required: string[] = input.isArchive ? ARCHIVE_PLATFORMS : ["instagram", ...input.activeOthers];
   if (required.length > 0 && required.every((platform) => done.has(platform))) {
     const last = Math.max(...required.map((platform) => done.get(platform)!));
     return new Date(last + PUBLISHED_VIDEO_TTL_MS);

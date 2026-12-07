@@ -27,7 +27,10 @@ export async function POST(request: Request) {
   }
 
   const scoped = getClientScopedDb(guard.session);
-  const found = await scoped.posts.findBySourceSize([...new Set(parsed.files.map((f) => f.size))]);
+  const found = await scoped.posts.findBySourceSize(
+    [...new Set(parsed.files.map((f) => f.size))],
+    parsed.target
+  );
   if (found.length === 0) {
     return NextResponse.json({ matches: parsed.files.map(() => null) });
   }
@@ -40,7 +43,9 @@ export async function POST(request: Request) {
     const twin = found.find((post) => post.sourceSize === file.size);
     if (!twin) return null;
     let where: DuplicateWhere;
-    if (twin.publishStatus === "published" || twin.publishStatus === "duplicate") where = "published";
+    // Arşiv hedefinde eş yalnızca arşivden gelir (`findBySourceSize`).
+    if (parsed.target === "archive") where = "archive";
+    else if (twin.publishStatus === "published" || twin.publishStatus === "duplicate") where = "published";
     else if (twin.status === "rejected") where = "rejected";
     else if (twin.queuePosition !== null) where = "queue";
     else where = "outside";

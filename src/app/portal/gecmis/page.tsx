@@ -20,7 +20,34 @@ export const dynamic = "force-dynamic";
 type HistoryCard = Pick<
   PortalVideoCard,
   "id" | "caption" | "coverUrl" | "publishedAt" | "igPermalink" | "publishError" | "slotAt" | "updatedAt"
-> & { videoKeptUntil: Date | null; isAd: boolean; failed: boolean };
+> & {
+  videoKeptUntil: Date | null;
+  isAd: boolean;
+  failed: boolean;
+  /** V13c — çıktığı platformlar ("Instagram", "YouTube"); kartta küçük rozet. */
+  platforms: string[];
+};
+
+/**
+ * V13c — kartın yayın anı: Instagram'ın, yoksa (yalnız YouTube'a giden taze
+ * video) ilk platform yayınının. Sıralama ve "BU HAFTA" grubu bundan.
+ */
+function firstPublishedAt(card: PortalVideoCard): Date | null {
+  const times = [
+    card.publishedAt,
+    ...card.publications.filter((p) => p.status === "published").map((p) => p.publishedAt),
+  ].filter((at): at is Date => at !== null);
+  return times.length === 0 ? null : new Date(Math.min(...times.map((at) => at.getTime())));
+}
+
+function platformsOf(card: PortalVideoCard): string[] {
+  const out: string[] = [];
+  if (card.publishStatus === "published" || card.publishStatus === "duplicate") out.push("Instagram");
+  for (const pub of card.publications) {
+    if (pub.status === "published") out.push(pub.platform === "youtube" ? "YouTube" : "TikTok");
+  }
+  return out;
+}
 
 function Cover({ card }: { card: HistoryCard }) {
   return card.coverUrl ? (
@@ -59,16 +86,27 @@ function grouped(
 export default async function PortalHistoryPage() {
   const session = await requirePortalSession();
   const scoped = getClientScopedDb(session);
-  const [history, settings, adRows] = await Promise.all([
+  const [history, settings, adRows, activeOthers] = await Promise.all([
     scoped.posts.listHistory(),
     scoped.settings.get(),
     scoped.ads.list(),
+    scoped.platforms.activeOthers(),
   ]);
   const timezone = settings?.timezone ?? "Europe/Istanbul";
   const now = new Date();
   const videoCards: HistoryCard[] = (
-    await Promise.all(history.map((v) => toCard(v, session.clientId)))
-  ).map((c) => ({ ...c, isAd: false, failed: c.publishStatus === "failed" }));
+    await Promise.all(history.map((v) => toCard(v, session.clientId, activeOthers)))
+  ).map((c) => {
+    const platforms = platformsOf(c);
+    return {
+      ...c,
+      publishedAt: firstPublishedAt(c),
+      isAd: false,
+      // Hiçbir yerde çıkmamış ve bir platformda hata almış video "Başarısız"da.
+      failed: c.publishStatus === "failed" || platforms.length === 0,
+      platforms,
+    };
+  });
   const ads = await toAdCards(adRows, session.clientId);
   // Reklam listesi `updatedAt` taşımıyor; hata alan reklamın tarihi yükleme anı.
   const createdById = new Map(adRows.map((row) => [row.id, row.createdAt]));
@@ -85,6 +123,7 @@ export default async function PortalHistoryPage() {
       videoKeptUntil: null,
       isAd: true,
       failed: c.state === "failed",
+      platforms: [],
     })
   );
   // Başarısız videonun yayın tarihi yok; denendiği slot, o da yoksa son değişiklik.
@@ -108,12 +147,23 @@ export default async function PortalHistoryPage() {
                 <Cover card={card} />
                 <div className="p-hcard-body">
                   {card.publishedAt && (
-                    <span className="p-hcard-date">{shortDateTime(card.publishedAt, timezone)}</span>
+                    <span className="p-hcard-date">
+                      {shortDateTime(card.publishedAt, timezone)}
+                      {/* V13c: rozet yalnız video Instagram dışında da çıktıysa —
+                          her kartta "Instagram" yazmak gürültü. */}
+                      {card.platforms.some((p) => p !== "Instagram") && ` · ${card.platforms.join(" + ")}`}
+                    </span>
                   )}
-                  <span className="p-hcard-caption">
-                    {card.isAd && <span className="p-badge p-badge--sand">Reklam</span>}{" "}
-                    {card.caption || "Caption yok"}
-                  </span>
+                  {card.isAd ? (
+                    <span className="p-hcard-caption">
+                      <span className="p-badge p-badge--sand">Reklam</span> {card.caption || "Caption yok"}
+                    </span>
+                  ) : (
+                    // V13c: detayda YouTube linki ve platform satırları var.
+                    <Link href={`/portal/video/${card.id}`} className="p-hcard-caption">
+                      {card.caption || "Caption yok"}
+                    </Link>
+                  )}
                   {card.videoKeptUntil && (
                     // V9: video yayından 2 gün sonra R2'den kalkar; kapak kalır.
                     <span className="p-hcard-stays">

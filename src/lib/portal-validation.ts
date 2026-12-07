@@ -227,6 +227,19 @@ export const MAX_FRAME_BYTES = 2 * 1024 * 1024;
  */
 export type UploadFileInput = { contentType: string; size: number; ext: string; name?: string };
 
+/**
+ * V13c — yüklemenin hedefi. Alan yoksa `queue`: arşiv seçimini bilmeyen eski
+ * PWA önbelleği bugünkü gibi kuyruğa yüklesin. Bilinmeyen değer reddedilir —
+ * yanlış yazılmış bir hedef sessizce kuyruğa düşüp Instagram'a gitmesin.
+ */
+export type UploadTarget = "queue" | "archive";
+
+function uploadTarget(body: unknown): UploadTarget | null {
+  const target = (body as { target?: unknown } | null)?.target;
+  if (target === undefined) return "queue";
+  return target === "queue" || target === "archive" ? target : null;
+}
+
 /** Kaynak dosya adı için üst sınır; iOS adları kısa, sınır kötüye kullanıma karşı. */
 export const MAX_SOURCE_NAME = 200;
 
@@ -238,7 +251,9 @@ export function sourceName(value: unknown): string | undefined {
 
 export function validateUploadFiles(
   body: unknown
-): { ok: true; files: UploadFileInput[] } | ({ ok: false } & FieldError) {
+): { ok: true; files: UploadFileInput[]; target: UploadTarget } | ({ ok: false } & FieldError) {
+  const target = uploadTarget(body);
+  if (!target) return { ok: false, field: "target", error: "Kuyruğa ya da arşive yüklenebilir" };
   const files = (body as { files?: unknown } | null)?.files;
   if (!Array.isArray(files) || files.length === 0) {
     return { ok: false, field: "files", error: "En az bir video seç" };
@@ -267,7 +282,7 @@ export function validateUploadFiles(
       ...(source ? { name: source } : {}),
     });
   }
-  return { ok: true, files: out };
+  return { ok: true, files: out, target };
 }
 
 /**
@@ -279,7 +294,11 @@ export function validateUploadFiles(
  */
 export function validateDuplicateCheck(
   body: unknown
-): { ok: true; files: { size: number; name?: string }[] } | ({ ok: false } & FieldError) {
+):
+  | { ok: true; files: { size: number; name?: string }[]; target: UploadTarget }
+  | ({ ok: false } & FieldError) {
+  const target = uploadTarget(body);
+  if (!target) return { ok: false, field: "target", error: "Kuyruğa ya da arşive yüklenebilir" };
   const files = (body as { files?: unknown } | null)?.files;
   if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES_PER_UPLOAD) {
     return { ok: false, field: "files", error: "Geçersiz dosya listesi" };
@@ -293,7 +312,7 @@ export function validateDuplicateCheck(
     const source = sourceName(name);
     out.push({ size, ...(source ? { name: source } : {}) });
   }
-  return { ok: true, files: out };
+  return { ok: true, files: out, target };
 }
 
 // ─── Çok parçalı yükleme (V7b) ─────────────────────────────────────────────
@@ -680,4 +699,36 @@ export function validateAdUploadFiles(
     out.push({ size, ...(source ? { name: source } : {}) });
   }
   return { ok: true, files: out };
+}
+
+// ─── V13c — YouTube başlığı ──────────────────────────────────────────────────
+
+/** YouTube'un başlık sınırı; caption üretimindeki kuralla aynı. */
+export const PORTAL_YOUTUBE_TITLE_MAX = 100;
+
+/**
+ * Elle girilen YouTube başlığı. Boş metin `null` (= caption'dan türet). `<`
+ * ve `>` YouTube'da reddediliyor (`invalidTitle`); yükleme anında kalıcı
+ * hataya düşmesin diye burada.
+ */
+export function validateYoutubeTitle(
+  value: unknown
+): { ok: true; value: string | null } | ({ ok: false } & FieldError) {
+  if (value === null) return { ok: true, value: null };
+  if (typeof value !== "string") {
+    return { ok: false, field: "youtubeTitle", error: "Başlık metin olmalı" };
+  }
+  const title = value.replace(/\s+/g, " ").trim();
+  if (!title) return { ok: true, value: null };
+  if (title.length > PORTAL_YOUTUBE_TITLE_MAX) {
+    return {
+      ok: false,
+      field: "youtubeTitle",
+      error: `Başlık en fazla ${PORTAL_YOUTUBE_TITLE_MAX} karakter olabilir`,
+    };
+  }
+  if (/[<>]/.test(title)) {
+    return { ok: false, field: "youtubeTitle", error: "Başlıkta < ve > kullanılamaz" };
+  }
+  return { ok: true, value: title };
 }

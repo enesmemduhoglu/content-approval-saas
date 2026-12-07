@@ -425,6 +425,11 @@ Shorts'a ve TikTok'a da koyup silmek istiyor. Kullanıcı kararları:
   gün/saat seçimini istedi. Anahtar kalktı: gün ya da saat seçilmemişse
   platform kapalı (`PlatformSchedule.days` boş = kapalı; Instagram'daki "boş =
   her gün" kuralının tersi).
+- **Ek (2026-12-07): arşiv TikTok'u da bekler.** Arşiv videosunun dosyası,
+  TikTok bağlı olmasa bile YouTube VE TikTok'a gidene kadar R2'de kalır.
+  Gerekçe: müşteri arşive yükleyip telefondan siliyor; YouTube'dan sonra
+  silinseydi o video TikTok'a hiç gidemezdi. Bedeli: TikTok gelene kadar
+  arşiv birikir, alan dolunca arşiv yüklemesi durur (kuyruk etkilenmez).
 - **Tekrar için tutma 7 gün:** tüm etkin platformlara gitmemiş videonun mp4'ü
   2 değil 7 gün sonra silinir (K30 genişler). Arşiv videosu bu sayaçtan muaf,
   iki platform tamamlanınca silinir.

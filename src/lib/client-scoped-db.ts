@@ -11,7 +11,12 @@ import {
 import { planMove, positionAtEnd, type MoveTarget } from "@/lib/portal-order";
 import { POSITION_STEP, renumberPositions } from "@/lib/queue";
 import { compareAds } from "@/lib/ads";
-import type { AdSettingsInput, PlatformScheduleInput, PublishSettingsInput } from "@/lib/portal-validation";
+import type {
+  AdSettingsInput,
+  PlatformScheduleInput,
+  PublishSettingsInput,
+  UploadTarget,
+} from "@/lib/portal-validation";
 import { instagramHealth, type InstagramHealth } from "@/lib/portal-instagram";
 
 /**
@@ -54,8 +59,10 @@ export const PORTAL_VIDEO_SELECT = {
   updatedAt: true,
   // V13b — YouTube/TikTok tarafı: detayda platform satırları, başlık.
   youtubeTitle: true,
+  // V13c — saklama sayacı arşiv videosunu ayrı hesaplıyor (TikTok'u bekler).
+  isArchive: true,
   publications: {
-    select: { platform: true, status: true, publishedAt: true, externalId: true },
+    select: { platform: true, status: true, publishedAt: true, externalId: true, updatedAt: true },
     orderBy: { platform: "asc" },
   },
 } satisfies Prisma.PostSelect;
@@ -202,6 +209,11 @@ export function getClientScopedDb(session: ClientSession) {
   // V13: arşiv videoları kendi bölümünde (V13c); kuyruk, kuyruk dışı ve geçmiş
   // listeleri onları görmez.
   const scope = { clientId, source: "portal" as const, isAd: false, isArchive: false };
+  // V13c — yükleme hattı (taslak → tamamlandı) kuyruk ve arşiv için ORTAK:
+  // aynı imza, parça ve tamamlama uçları. Bu metotlar yalnızca `draft` ya da
+  // yükleme durumuna bakıyor; arşivi dışlasalardı arşive yükleme tamamlanamazdı.
+  const uploadScope = { clientId, source: "portal" as const, isAd: false };
+  const archiveScope = { clientId, source: "portal" as const, isAd: false, isArchive: true };
   const adScope = { clientId, source: "portal" as const, isAd: true };
 
   return {
@@ -246,7 +258,8 @@ export function getClientScopedDb(session: ClientSession) {
        * `queuePosition`'ı null). `complete` onu `pending`e çevirir.
        */
       createDrafts: (
-        files: { ext: string; size?: number; name?: string }[]
+        files: { ext: string; size?: number; name?: string }[],
+        target: UploadTarget = "queue"
       ): Promise<{ id: string; videoKey: string }[]> =>
         db.$transaction(async (tx) => {
           const client = await tx.client.findUnique({
@@ -254,13 +267,26 @@ export function getClientScopedDb(session: ClientSession) {
             select: { agencyId: true },
           });
           if (!client) throw new Error("Müşteri bulunamadı");
+          // V13c: arşivin sırası TASLAKTA, seçim sırasıyla (reklamın
+          // `adPosition` gerekçesi, K36): yükleyici videoları paralel
+          // tamamlıyor, konum tamamlanmada verilseydi sıra "hangisi önce
+          // bitti"ye dönerdi. Taslaklar da sayılır ki eşzamanlı iki seçim
+          // aynı konumu almasın.
+          const archive = target === "archive";
+          let position = 0;
+          if (archive) {
+            const agg = await tx.post.aggregate({ where: archiveScope, _max: { archivePosition: true } });
+            position = agg._max.archivePosition ?? 0;
+          }
           const out: { id: string; videoKey: string }[] = [];
           for (const file of files) {
+            if (archive) position += POSITION_STEP;
             const post = await tx.post.create({
               data: {
                 agencyId: client.agencyId,
                 clientId,
                 source: "portal",
+                ...(archive ? { isArchive: true, archivePosition: position } : {}),
                 status: "draft",
                 caption: "",
                 captionStatus: "pending",
@@ -273,7 +299,7 @@ export function getClientScopedDb(session: ClientSession) {
             });
             // Anahtar post id'sinden türüyor, yani önce satır doğmalı.
             const key = videoKey(clientId, post.id, file.ext);
-            await tx.post.updateMany({ where: { id: post.id, ...scope }, data: { videoKey: key } });
+            await tx.post.updateMany({ where: { id: post.id, ...uploadScope }, data: { videoKey: key } });
             out.push({ id: post.id, videoKey: key });
           }
           return out;
@@ -285,9 +311,16 @@ export function getClientScopedDb(session: ClientSession) {
        * kalmış yüklemenin devamı ayrı yol (IndexedDB kaydı); silinen video
        * zaten satır olarak yok.
        */
-      findBySourceSize: (sizes: number[]) =>
+      findBySourceSize: (sizes: number[], target: UploadTarget = "queue") =>
         db.post.findMany({
-          where: { ...scope, status: { not: "draft" }, sourceSize: { in: sizes } },
+          // V13c: arşiv yalnızca arşivle karşılaştırılır — arşiv videosu
+          // zaten Instagram'da; eski bir Instagram yayınıyla eşleşmesi
+          // beklenen durum, uyarı gürültü olurdu.
+          where: {
+            ...(target === "archive" ? archiveScope : scope),
+            status: { not: "draft" },
+            sourceSize: { in: sizes },
+          },
           select: {
             id: true,
             sourceSize: true,
@@ -309,14 +342,14 @@ export function getClientScopedDb(session: ClientSession) {
         id: string
       ): Promise<{ id: string; status: string; videoKey: string | null; uploadId: string | null } | null> =>
         db.post.findFirst({
-          where: { id, ...scope },
+          where: { id, ...uploadScope },
           select: { id: true, status: true, videoKey: true, uploadId: true },
         }),
 
       /** Taslağa çok parçalı yükleme kimliğini bağlar; yalnızca boş ve `draft` iken. */
       setUploadId: async (id: string, uploadId: string): Promise<boolean> => {
         const result = await db.post.updateMany({
-          where: { id, ...scope, status: "draft", uploadId: null },
+          where: { id, ...uploadScope, status: "draft", uploadId: null },
           data: { uploadId },
         });
         return result.count === 1;
@@ -330,7 +363,7 @@ export function getClientScopedDb(session: ClientSession) {
        */
       clearUploadId: async (id: string, uploadId: string): Promise<boolean> => {
         const result = await db.post.updateMany({
-          where: { id, ...scope, uploadId },
+          where: { id, ...uploadScope, uploadId },
           data: { uploadId: null },
         });
         return result.count === 1;
@@ -343,7 +376,7 @@ export function getClientScopedDb(session: ClientSession) {
        */
       deleteDrafts: async (ids: string[]): Promise<number> => {
         const result = await db.post.deleteMany({
-          where: { id: { in: ids }, ...scope, status: "draft" },
+          where: { id: { in: ids }, ...uploadScope, status: "draft" },
         });
         return result.count;
       },
@@ -377,10 +410,20 @@ export function getClientScopedDb(session: ClientSession) {
           select: PORTAL_VIDEO_SELECT,
         }),
 
-      /** Geçmiş: yayınlananlar ve başarısızlar. */
+      /**
+       * Geçmiş: yayınlananlar ve başarısızlar — Instagram'da YA DA YouTube/
+       * TikTok'ta. V13b'de YouTube'a giden taze video kuyruktan düşüyor ama
+       * burada görünmüyordu (yalnız Instagram'a bakılıyordu); V13c'de eklendi.
+       */
       listHistory: (): Promise<PortalVideo[]> =>
         db.post.findMany({
-          where: { ...scope, publishStatus: { in: ["published", "duplicate", "failed"] } },
+          where: {
+            ...scope,
+            OR: [
+              { publishStatus: { in: ["published", "duplicate", "failed"] } },
+              { publications: { some: { status: { in: ["published", "failed_permanent"] } } } },
+            ],
+          },
           orderBy: [{ publishedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
           take: 100,
           select: PORTAL_VIDEO_SELECT,
@@ -393,16 +436,25 @@ export function getClientScopedDb(session: ClientSession) {
        */
       complete: (id: string, frameKeys: string[]): Promise<boolean> =>
         db.$transaction(async (tx) => {
-          const agg = await tx.post.aggregate({
-            where: { ...scope, queuePosition: { not: null } },
-            _max: { queuePosition: true },
+          // V13c: arşiv taslağı kuyruğa girmez (sırası taslakta verildi).
+          // Okuma yalnızca dalı seçmek için; karar yine koşullu yazımda.
+          const draft = await tx.post.findFirst({
+            where: { id, ...uploadScope, status: "draft" },
+            select: { isArchive: true },
           });
+          if (!draft) return false;
+          const agg = draft.isArchive
+            ? null
+            : await tx.post.aggregate({
+                where: { ...scope, queuePosition: { not: null } },
+                _max: { queuePosition: true },
+              });
           const result = await tx.post.updateMany({
-            where: { id, ...scope, status: "draft" },
+            where: { id, ...uploadScope, isArchive: draft.isArchive, status: "draft" },
             data: {
               status: "pending",
               frameKeys,
-              queuePosition: positionAtEnd(agg._max.queuePosition),
+              queuePosition: agg ? positionAtEnd(agg._max.queuePosition) : null,
               captionStatus: "pending",
               captionError: null,
               // Route birleştirmeden sonra zaten temizliyor; burada da
@@ -423,12 +475,33 @@ export function getClientScopedDb(session: ClientSession) {
         const result = await db.post.updateMany({
           where: {
             id,
-            ...scope,
+            // V13c: arşiv videosunun caption'ı da düzenlenir (YouTube açıklaması).
+            ...uploadScope,
             status: { in: ["pending", "approved"] },
             captionStatus: { in: ["ready", "failed"] },
             publishStatus: EDITABLE_PUBLISH,
           },
           data: { caption, captionStatus: "ready", captionError: null },
+        });
+        return result.count === 1;
+      },
+
+      /**
+       * V13c — YouTube başlığını müşteri elle düzenler (kuyruk ya da arşiv).
+       * `null` = caption'dan türet. YouTube'a yükleme başladıysa ya da çıktıysa
+       * değiştirmek anlamsız (başlık yükleme anında gönderiliyor): 409.
+       */
+      updateYoutubeTitle: async (id: string, title: string | null): Promise<boolean> => {
+        const result = await db.post.updateMany({
+          where: {
+            id,
+            ...uploadScope,
+            status: { in: ["pending", "approved"] },
+            publications: {
+              none: { platform: "youtube", status: { in: ["claimed", "uploading", "published"] } },
+            },
+          },
+          data: { youtubeTitle: title },
         });
         return result.count === 1;
       },
@@ -604,7 +677,8 @@ export function getClientScopedDb(session: ClientSession) {
         const result = await db.post.updateMany({
           where: {
             id,
-            ...scope,
+            // V13c: arşiv videosunun caption'ı da yeniden üretilebilir.
+            ...uploadScope,
             status: { in: ["pending", "approved"] },
             OR: [
               { captionStatus: { in: ["ready", "failed"] } },
@@ -934,6 +1008,34 @@ export function getClientScopedDb(session: ClientSession) {
     },
 
     /**
+     * V13c — arşiv: Instagram'da zaten olan eski videolar, yalnızca YouTube ve
+     * TikTok'a gider (K37). Kuyruk/kuyruk dışı/geçmiş listeleri onları görmez
+     * (`scope`), bu nesne yalnız onları görür.
+     */
+    archive: {
+      /** Yükleme sırasıyla; tamamlanmamış taslak yok. */
+      list: (): Promise<PortalVideo[]> =>
+        db.post.findMany({
+          where: { ...archiveScope, status: { not: "draft" } },
+          orderBy: [{ archivePosition: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+          take: 500,
+          select: PORTAL_VIDEO_SELECT,
+        }),
+
+      findById: (id: string): Promise<PortalVideo | null> =>
+        db.post.findFirst({ where: { id, ...archiveScope }, select: PORTAL_VIDEO_SELECT }),
+
+      /**
+       * Henüz hiçbir platforma gitmemiş arşiv videosunu kalıcı siler (yanlış
+       * yüklenen video için). Gövde kuyruk dışı silmeyle aynı; tanım
+       * `DELETABLE_OUTSIDE`, yalnızca arşiv işaretiyle — yayın kaydı olan
+       * (yolda ya da çıkmış) video orada da silinmez.
+       */
+      remove: (id: string): Promise<{ videoKey: string | null; frameKeys: string[] } | null> =>
+        deleteOutsideVideo(id, clientId, { isArchive: true }),
+    },
+
+    /**
      * V13b — YouTube/TikTok saatleri ve bağlantı durumu. Token SEÇİLMEZ:
      * bu nesne yalnızca ekrana giden bilgiyi taşır.
      */
@@ -949,6 +1051,22 @@ export function getClientScopedDb(session: ClientSession) {
             select: { platform: true, status: true, displayName: true, connectedAt: true },
           }),
         ]).then(([schedules, channels]) => ({ schedules, channels })),
+
+      /**
+       * V13c — saklama sayacının "beklenen" platformları: bağlı VE takvimi
+       * çalışan YouTube/TikTok (`media-retention.ts > activeOtherPlatforms`
+       * ile aynı tanım; ekrandaki gün ile silinme günü ayrışmasın).
+       */
+      activeOthers: async (): Promise<("youtube" | "tiktok")[]> => {
+        const [channels, schedules] = await Promise.all([
+          db.clientChannel.findMany({ where: { clientId, status: "connected" }, select: { platform: true } }),
+          db.platformSchedule.findMany({ where: { clientId, enabled: true }, select: { platform: true } }),
+        ]);
+        const enabled = new Set(schedules.map((row) => row.platform));
+        return channels
+          .map((row) => row.platform)
+          .filter((platform): platform is "youtube" | "tiktok" => platform !== "instagram" && enabled.has(platform));
+      },
 
       upsert: (input: PlatformScheduleInput) => {
         // `enabled` türetilmiş (bkz. şema): gün VE saat seçiliyse çalışır.

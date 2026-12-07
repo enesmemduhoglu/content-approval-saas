@@ -13,7 +13,9 @@ import { isInstagramBlocked } from "@/lib/portal-instagram";
 import { IconChevronLeft, IconClock, IconExternal, IconHourglass } from "@/components/portal/icons";
 import { calendarDaysUntil, deletionLabel, videoStaysLabel } from "@/lib/retention-rules";
 import { publicationLabel } from "@/lib/portal-format";
-import { youtubeVideoUrl } from "@/lib/youtube";
+import { videoTitle, youtubeVideoUrl } from "@/lib/youtube";
+import { YoutubeTitleField } from "@/components/portal/youtube-title-field";
+import { archiveDeletable } from "@/lib/portal-archive";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +24,19 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const scoped = getClientScopedDb(session);
   const now = new Date();
-  const [video, settings, queue, instagram] = await Promise.all([
+  const [found, settings, queue, instagram, activeOthers] = await Promise.all([
     scoped.posts.findById(id),
     scoped.settings.get(),
     scoped.posts.listQueue(),
     scoped.client.instagramHealth(now),
+    scoped.platforms.activeOthers(),
   ]);
+  // V13c: arşiv videosu da bu ekranda açılıyor (Arşiv sekmesi, "aynı video" linki).
+  const video = found ?? (await scoped.archive.findById(id));
   // Başka müşterinin videosu da "yok": kapsamlı sorgu satırı hiç döndürmez.
   if (!video || video.status === "draft") notFound();
-  const detail = await toDetail(video, session.clientId);
+  const detail = await toDetail(video, session.clientId, activeOthers);
+  const archive = video.isArchive;
   const timezone = settings?.timezone ?? "Europe/Istanbul";
 
   // Yayın satırı: kuyruk ekranıyla AYNI tahmin (`projectSchedule`). Takvimde
@@ -38,7 +44,16 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
   // tick slotları boş geçiyor: saat yazmak yalan olur (kuyruk ekranıyla aynı).
   const blocked = isInstagramBlocked(instagram);
   const eta = blocked ? undefined : estimatePublishTimes(queue, settings, now).get(detail.id);
+  // V13c: YouTube başlığı, YouTube'a yükleme başlamadan düzenlenebilir —
+  // kanal bağlı ve çalışıyorsa (aksi hâlde başlığın gideceği yer yok).
+  const youtubePub = detail.publications.find((pub) => pub.platform === "youtube");
+  const titleEditable =
+    activeOthers.includes("youtube") &&
+    (detail.status === "pending" || detail.status === "approved") &&
+    (!youtubePub || youtubePub.status === "failed" || youtubePub.status === "failed_permanent");
   const position = queue.findIndex((v) => v.id === detail.id);
+  // "Instagram'da", "YouTube'da" ya da "Instagram ve YouTube'da" — videonun çıktığı yerler.
+  const platformsLabel = publishedOn(detail);
   const inQueue = detail.queuePosition !== null;
   const captionBusy = detail.captionStatus === "pending" || detail.captionStatus === "generating";
   const publishError =
@@ -62,7 +77,11 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
 
   let kicker = "YAYIN";
   let when: string;
-  if (detail.publishStatus === "published" || detail.publishStatus === "duplicate") {
+  if (archive) {
+    // Arşiv Instagram'a gitmez; ne zaman çıkacağı platform satırlarında.
+    kicker = "ARŞİV";
+    when = "YouTube ve TikTok'a sırayla gider";
+  } else if (detail.publishStatus === "published" || detail.publishStatus === "duplicate") {
     kicker = "YAYINLANDI";
     when = detail.publishedAt ? shortDateTime(detail.publishedAt, timezone) : "Instagram'da";
   } else if (detail.publishStatus === "publishing") {
@@ -89,9 +108,9 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
   return (
     <main className="p-page p-page--detail">
       <div className="p-detail-top">
-        <Link href="/portal" className="p-back">
+        <Link href={archive ? "/portal?sekme=arsiv" : "/portal"} className="p-back">
           <IconChevronLeft size={20} />
-          Kuyruk
+          {archive ? "Arşiv" : "Kuyruk"}
         </Link>
         <span className="p-badges">
           <PortalBadges video={detail} large limit={1} />
@@ -109,9 +128,9 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
             )}
             <div className="p-archive-text">
               <span className="p-archive-kicker">KAPAK</span>
-              <span className="p-archive-title">Video artık Instagram&apos;da duruyor</span>
+              <span className="p-archive-title">Video artık {platformsLabel} duruyor</span>
               <span className="p-archive-body">
-                Yer açmak için yayından 2 gün sonra buradan kaldırıldı. İzlemek için Instagram&apos;da aç.
+                Yer açmak için yayından sonra buradan kaldırıldı. İzlemek için {platformsLabel} aç.
               </span>
             </div>
           </div>
@@ -135,7 +154,7 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
         {staysDays !== null && (
           <p className="p-hcard-stays">
             <IconClock size={14} />
-            {videoStaysLabel(staysDays)}, sonra yalnızca Instagram&apos;da.
+            {videoStaysLabel(staysDays)}, sonra yalnızca {platformsLabel}.
           </p>
         )}
 
@@ -162,11 +181,12 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
         )}
 
         {/* V13b — YouTube/TikTok satırları (V7 kanvası "V13-VideoDetay"). */}
-        {detail.publications.length > 0 && (
+        {(detail.publications.length > 0 || titleEditable) && (
           <section className="p-set" aria-labelledby="video-platformlar">
             <h2 className="p-kicker p-kicker--accent" id="video-platformlar">
               PLATFORMLAR
             </h2>
+            {detail.publications.length > 0 && (
             <div className="p-set-card">
               {detail.publications.map((pub) => (
                 <div key={pub.platform} className="p-set-row">
@@ -187,8 +207,15 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
                 </div>
               ))}
             </div>
-            {detail.youtubeTitle && (
-              <p className="p-set-sub">YouTube başlığı: {detail.youtubeTitle}</p>
+            )}
+            {titleEditable ? (
+              <YoutubeTitleField
+                id={detail.id}
+                initial={detail.youtubeTitle}
+                fallback={videoTitle(null, detail.caption)}
+              />
+            ) : (
+              detail.youtubeTitle && <p className="p-set-sub">YouTube başlığı: {detail.youtubeTitle}</p>
             )}
           </section>
         )}
@@ -200,6 +227,7 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
           captionStatus={detail.captionStatus}
           publishStatus={detail.publishStatus}
           inQueue={inQueue}
+          archive={archive}
           captionStuck={isCaptionStuck(video, now)}
           retryNote={
             publishError?.retryUseless
@@ -207,14 +235,33 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
               : undefined
           }
           canDelete={
-            !inQueue &&
+            archive
+              ? archiveDeletable(detail)
+              : !inQueue &&
             detail.status !== "draft" &&
-            // V13b: YouTube/TikTok'a gitmiş video silinmez (sunucu da reddeder).
-            detail.publications.length === 0 &&
-            (detail.publishStatus === "idle" || detail.publishStatus === "failed")
+                // V13b: YouTube/TikTok'a gitmiş video silinmez (sunucu da reddeder).
+                detail.publications.length === 0 &&
+                (detail.publishStatus === "idle" || detail.publishStatus === "failed")
           }
         />
       </div>
     </main>
   );
+}
+
+/** Videonun çıktığı platformlar, bulunma ekiyle: "Instagram ve YouTube'da". */
+function publishedOn(detail: {
+  publishStatus: string;
+  publications: { platform: string; status: string }[];
+}): string {
+  const names: string[] = [];
+  if (detail.publishStatus === "published" || detail.publishStatus === "duplicate") names.push("Instagram");
+  for (const pub of detail.publications) {
+    if (pub.status === "published") names.push(pub.platform === "youtube" ? "YouTube" : "TikTok");
+  }
+  if (names.length === 0) names.push("Instagram");
+  const last = names[names.length - 1];
+  // Ek son kelimeye uyar: "TikTok'ta", ötekiler "'da".
+  const locative = `${last}${last === "TikTok" ? "'ta" : "'da"}`;
+  return names.length === 1 ? locative : `${names.slice(0, -1).join(", ")} ve ${locative}`;
 }

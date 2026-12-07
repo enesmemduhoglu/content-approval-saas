@@ -4,7 +4,7 @@
  * (`use-video-upload`) aynı tipi paylaşır.
  */
 
-export type DuplicateWhere = "queue" | "outside" | "rejected" | "published";
+export type DuplicateWhere = "queue" | "outside" | "rejected" | "published" | "archive";
 
 export type DuplicateMatch = {
   id: string;
@@ -26,6 +26,8 @@ export function duplicatePlace(match: DuplicateMatch): string {
       return "Reddedilmişti";
     case "published":
       return "Yayınlandı";
+    case "archive":
+      return "Arşivde";
   }
 }
 
@@ -50,5 +52,7 @@ export function skippedText(match: DuplicateMatch): string {
       return "Yüklenmedi · daha önce reddedilmişti";
     case "published":
       return "Yüklenmedi · zaten yayınlandı";
+    case "archive":
+      return "Yüklenmedi · zaten arşivde";
   }
 }

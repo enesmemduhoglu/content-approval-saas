@@ -64,6 +64,12 @@ export type VideoActionsProps = {
    * olabilir. Sunucu bu durumda yeniden üretimi kabul ediyor; düğme de açılır.
    */
   captionStuck?: boolean;
+  /**
+   * V13c — arşiv videosu: kuyruğa alma/sona atma araçları yok (arşiv
+   * Instagram'a gitmez, sırası yükleme sırası). Caption düzenleme ve silme
+   * (henüz hiçbir yere gitmediyse) kalır.
+   */
+  archive?: boolean;
 };
 
 /**
@@ -339,7 +345,7 @@ export function VideoActions(props: VideoActionsProps) {
         </div>
       )}
 
-      {editable && !outside && (
+      {editable && !outside && !props.archive && (
         <div className="p-tools">
           {props.inQueue && (
             <button
@@ -400,7 +406,7 @@ export function VideoActions(props: VideoActionsProps) {
                   <IconTrash size={18} />
                   Sil
                 </button>
-                {(editable || rejected) && (
+                {(editable || rejected) && !props.archive && (
                   <button
                     type="button"
                     className="p-btn p-btn--primary p-btn--grow"

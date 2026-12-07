@@ -131,6 +131,31 @@ describe("fileReleaseAt (V13)", () => {
     expect(fileReleaseAt({ isArchive: true, instagramDoneAt: null, publications: [], activeOthers: [] })).toBeNull();
   });
 
+  it("TikTok bağlı değilken arşiv videosu YouTube'dan sonra da silinmez (TikTok'u bekler)", () => {
+    expect(
+      fileReleaseAt({
+        isArchive: true,
+        instagramDoneAt: null,
+        publications: [pub("youtube", "published", "2026-11-01T09:00:00Z")],
+        activeOthers: ["youtube"],
+      })
+    ).toBeNull();
+  });
+
+  it("arşivde kalıcı red de 'tamam' sayılır", () => {
+    expect(
+      fileReleaseAt({
+        isArchive: true,
+        instagramDoneAt: null,
+        publications: [
+          pub("youtube", "failed_permanent", "2026-11-01T09:00:00Z"),
+          pub("tiktok", "published", "2026-11-02T09:00:00Z"),
+        ],
+        activeOthers: ["youtube"],
+      })
+    ).toEqual(d("2026-11-04T09:00:00Z"));
+  });
+
   it("hiçbir yerde yayınlanmamış video silinmez; yolda olan yayın tamam sayılmaz", () => {
     expect(fileReleaseAt({ isArchive: false, instagramDoneAt: null, publications: [], activeOthers: [] })).toBeNull();
     expect(
