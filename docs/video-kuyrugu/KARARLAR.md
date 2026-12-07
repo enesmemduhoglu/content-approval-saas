@@ -430,6 +430,15 @@ Shorts'a ve TikTok'a da koyup silmek istiyor. Kullanıcı kararları:
   Gerekçe: müşteri arşive yükleyip telefondan siliyor; YouTube'dan sonra
   silinseydi o video TikTok'a hiç gidemezdi. Bedeli: TikTok gelene kadar
   arşiv birikir, alan dolunca arşiv yüklemesi durur (kuyruk etkilenmez).
+- **Ek (2026-12-07): her video her platforma.** "Aynı gün farklı video"
+  paylaştırması bırakıldı: kuyruğa yüklenen video önce Instagram'a, ertesi
+  günlerden itibaren YouTube'a (ileride TikTok'a) da gider; aynı gün iki
+  platformda çıkmama kuralı sürer. YouTube/TikTok sırası: Instagram'dan
+  gelenler (en eskisi önce) → arşiv. Instagram rezervi kalktı. Gerekçe:
+  Instagram'a giden video Geçmiş'e düşüp başka yere gitmiyordu, kullanıcı
+  onu yeniden arşive yüklemek zorunda kalacaktı. Yeni video şimdilik
+  TikTok'u beklemez (bağlı değil); TikTok çalışınca bekleyecek — kod
+  bağlı platformu zaten bekliyor, ek değişiklik gerekmez.
 - **Tekrar için tutma 7 gün:** tüm etkin platformlara gitmemiş videonun mp4'ü
   2 değil 7 gün sonra silinir (K30 genişler). Arşiv videosu bu sayaçtan muaf,
   iki platform tamamlanınca silinir.

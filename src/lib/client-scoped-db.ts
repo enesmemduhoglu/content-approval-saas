@@ -389,7 +389,9 @@ export function getClientScopedDb(session: ClientSession) {
             queuePosition: { not: null },
             publishStatus: NOT_DONE,
             // V13: YouTube/TikTok'a giden (ya da yolda olan) taze video artık
-            // "sırada" değil, Geçmiş'te; 7 gün sessizce tekrar adayı kalır.
+            // "sırada" değil, Geçmiş'te; Instagram onu sonra "tekrar" olarak
+            // alır. Bu yalnızca Instagram yayın yapamazken olur — yapabiliyorken
+            // yeni video önce Instagram'a gider (platform-pick.ts).
             publications: { none: { status: { in: ["claimed", "uploading", "published"] } } },
           },
           orderBy: [{ queuePosition: "asc" }, { createdAt: "asc" }],

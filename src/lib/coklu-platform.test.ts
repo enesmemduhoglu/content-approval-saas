@@ -200,20 +200,21 @@ describe("saklama — çok platform", () => {
     expect((await db.post.findUniqueOrThrow({ where: { id: post.id } })).videoKey).toBeNull();
   });
 
-  it("YouTube bağlıyken Instagram'da çıkıp YouTube'u bekleyen video 7 güne kadar durur", async () => {
+  it("YouTube bağlıyken Instagram'da çıkıp YouTube'u bekleyen video 30 güne kadar durur (güvenlik süresi)", async () => {
     await connect("youtube");
-    const fresh = await publishedOnIg(ago(3 * DAY));
-    const old = await publishedOnIg(ago(7 * DAY + 60_000));
+    // 2026-12-07 kararı: her video her yere gider; 7 günde YouTube'a gitmeden silinmemeli.
+    const fresh = await publishedOnIg(ago(8 * DAY));
+    const old = await publishedOnIg(ago(30 * DAY + 60_000));
 
     expect((await runMediaRetention(NOW)).archived).toBe(1);
     expect((await db.post.findUniqueOrThrow({ where: { id: fresh.id } })).videoKey).not.toBeNull();
     expect((await db.post.findUniqueOrThrow({ where: { id: old.id } })).videoKey).toBeNull();
   });
 
-  it("YouTube'da çıkmış, Instagram'a hiç gitmemiş video 7. günde silinir", async () => {
+  it("YouTube'da çıkmış, Instagram'a hiç gitmemiş video 30. günde silinir", async () => {
     await connect("youtube");
     const post = await createPortalPost(agencyId, clientId);
-    await addPublication(post.id, "youtube", "published", ago(7 * DAY + 60_000));
+    await addPublication(post.id, "youtube", "published", ago(30 * DAY + 60_000));
 
     expect((await runMediaRetention(NOW)).archived).toBe(1);
     expect((await db.post.findUniqueOrThrow({ where: { id: post.id } })).videoKey).toBeNull();

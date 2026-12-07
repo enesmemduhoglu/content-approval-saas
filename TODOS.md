@@ -34,7 +34,8 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       İlk adım elle ve uzun: Google (ayrı proje, OAuth doğrulaması, YouTube API
       denetimi + kota) ve TikTok (Content Posting API denetimi) başvuruları.
       V13a (#111) ve V13b (#112, YouTube) canlıda; Furkan'ın kanalı bağlı.
-      V13c (arşiv) `feat/v13c-arsiv`te. Google uygulaması test modunda:
+      V13c (arşiv, #113) canlıda. 2026-12-07: her video her platforma
+      (K37 eki) `feat/v13-her-platforma`da. Google uygulaması test modunda:
       videolar private, token 7 günde ölür — doğrulama ve YouTube API denetimi
       başvurusu sırada. Sonra V13d TikTok.
       Bilinçli olarak bırakılanlar:

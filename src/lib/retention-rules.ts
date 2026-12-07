@@ -69,11 +69,17 @@ export function videoStaysLabel(days: number): string {
 // ─── V13 — çok platform (K37) ─────────────────────────────────────────────
 
 /**
- * Tüm platformlara gitmemiş videonun dosyası ilk yayından bu kadar sonra
- * silinir (kullanıcı kararı). Bu süre boyunca başka platform onu "tekrar"
- * olarak alabilir; sonrası R2'nin 9 GB tavanına yük olurdu.
+ * GÜVENLİK SÜRESİ: bağlı her platforma gitmemiş videonun dosyası ilk
+ * yayından en geç bu kadar sonra silinir. Normal yol bu değil — 2026-12-07
+ * kararıyla her video her platforma gidiyor ve dosya sonuncusundan 2 gün
+ * sonra kalkıyor; YouTube'un Instagram'dan gelen videoları önce alması
+ * bekleme kuyruğunu günler mertebesinde tutuyor. Bu süre yalnızca takılan
+ * video (ör. geçici hatayla deneme hakkı biten) R2'yi sonsuza kadar
+ * tutmasın diye. İlk sürümde 7 gündü ve "tekrar adaylığı" anlamına
+ * geliyordu; yeni kuralda 7 gün, YouTube'un geride kaldığı bir haftada
+ * videoyu oraya gitmeden siliyordu.
  */
-export const REPEAT_VIDEO_TTL_MS = 7 * DAY_MS;
+export const REPEAT_VIDEO_TTL_MS = 30 * DAY_MS;
 
 export type ReleaseInput = {
   isArchive: boolean;
@@ -96,8 +102,11 @@ export type ReleaseInput = {
  *   • Beklenen her platform tamam (yayınlandı ya da kalıcı reddedildi) →
  *     sonuncusundan `PUBLISHED_VIDEO_TTL_MS` (2 gün, K30) sonra. Yalnız
  *     Instagram'ı olan müşteride bu bugünkü kuralın ta kendisi.
- *   • Değilse, arşiv dışı video ilk yayından `REPEAT_VIDEO_TTL_MS` (7 gün)
- *     sonra: tekrar adaylığı biter.
+ *   • Değilse, arşiv dışı video ilk yayından `REPEAT_VIDEO_TTL_MS` (30 gün,
+ *     güvenlik süresi) sonra.
+ *   • Beklenen platformlar = Instagram + bağlı ve takvimi çalışan YouTube/
+ *     TikTok. TikTok bağlı değilken yeni video onu BEKLEMEZ (2026-12-07,
+ *     geçici: TikTok çalışınca bağlı sayılacağı için kendiliğinden beklenir).
  *   • Arşiv videosu 7 gün sayacından MUAF — tek amacı iki platforma da
  *     gitmek. Bağlı olsun olmasın YouTube VE TikTok'u bekler (2026-12-07
  *     kullanıcı kararı): TikTok henüz bağlı değilken YouTube'dan sonra
