@@ -162,7 +162,7 @@ describe("tick — YouTube slotu (V13b)", () => {
 
   it("videoyu seçer, yayın kaydını claimed yazar ve işçiyi tetikler", async () => {
     const { agency, client } = await seedYoutube();
-    // Instagram yayın yapamıyor → rezerv 0; tek taze video YouTube'a gidebilir.
+    // Instagram yayın yapamıyor → YouTube yeni videoyu da alabilir.
     await db.client.update({ where: { id: client.id }, data: { instagramTokenExpiry: new Date(Date.now() - 1000) } });
     const post = await createQueuePost(agency.id, client.id);
 
@@ -226,22 +226,23 @@ describe("tick — YouTube slotu (V13b)", () => {
     expect(await db.slotRun.count({ where: { clientId: client.id, platform: "youtube" } })).toBe(0);
   });
 
-  it("aynı saatte Instagram ve YouTube farklı video alır", async () => {
-    const { slot } = slotMinutesAgo(5);
-    const { agency, client } = await seedYoutube({ igSlot: slot, ytSlot: slot });
-    // Instagram tek saatle 3 gün = 3 videoluk rezerv (aynı anın slotu dahil,
-    // temkinli). 5 video: Instagram 1.'yi alır, 2–4 rezerv, YouTube 5.'yi.
-    const posts = [];
-    for (let i = 0; i < 5; i += 1) posts.push(await createQueuePost(agency.id, client.id));
+  it("Instagram'da dün çıkan video bugün YouTube'a aktarılır; yeni videoya dokunulmaz", async () => {
+    const { agency, client } = await seedYoutube();
+    await createQueuePost(agency.id, client.id);
+    const yesterday = await createQueuePost(agency.id, client.id, { publishStatus: "published" });
+    await db.post.update({
+      where: { id: yesterday.id },
+      data: { publishedAt: new Date(Date.now() - DAY), slotAt: new Date(Date.now() - DAY) },
+    });
 
-    await POST(slotWake());
+    const body = await (await POST(slotWake())).json();
 
-    expect(await slotPost(client.id)).toBe(posts[0].id);
+    expect(body.platformQueued).toBe(1);
     const pub = await db.postPublication.findFirstOrThrow({ where: { clientId: client.id } });
-    expect(pub.postId).toBe(posts[4].id);
+    expect(pub.postId).toBe(yesterday.id);
   });
 
-  it("Instagram'ın rezervine dokunmaz: tek taze video varsa YouTube boş geçer", async () => {
+  it("Instagram yayın yapabiliyorken yeni video YouTube'a gitmez: slot boş geçer", async () => {
     const { agency, client } = await seedYoutube({ igSlot: "23:59" });
     await createQueuePost(agency.id, client.id);
 
@@ -252,7 +253,7 @@ describe("tick — YouTube slotu (V13b)", () => {
     expect(run).toMatchObject({ outcome: "empty", detail: "Uygun video yok" });
   });
 
-  it("arşiv videosu önce gider (Instagram rezervinden bağımsız)", async () => {
+  it("aktarılacak video yoksa arşiv videosu gider; yeni videoya dokunulmaz", async () => {
     const { agency, client } = await seedYoutube({ igSlot: "23:59" });
     await createQueuePost(agency.id, client.id);
     const archived = await createQueuePost(agency.id, client.id, { queuePosition: null });

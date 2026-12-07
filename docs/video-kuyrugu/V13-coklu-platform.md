@@ -48,32 +48,32 @@ platformlu hali (öneri adı `pickForPlatform`).
 - **slotun takvim gününde** (müşteri saat dilimi) başka bir platformda
   yayınlanmamış ya da o güne ayrılmamış. X kuralı budur.
 
-**Öncelik:**
-1. **Arşiv** (yalnızca YouTube/TikTok): arşiv sırasıyla, ilk aday.
-2. **Taze:** hiçbir platformda yayınlanmamış kuyruk videosu, `queuePosition`
-   sırasıyla.
-   - YouTube/TikTok için **rezerv kapısı:** taze aday sayısı, Instagram'ın
-     önümüzdeki 3 takvim günündeki slot sayısını aşmıyorsa bu adım atlanır.
-   - Slot sayısı `projectSchedule`/`slotInstants` ile hesaplanır, sabit 6
-     değil: Instagram'ın gün/saat ayarı değişirse rezerv de değişir.
-   - Instagram'ın kendisi rezervden etkilenmez.
-3. **Tekrar:** başka platformda yayınlanmış, bu platformda olmayan video. En
-   eski ilk yayın önce. Instagram için arşiv videosu hiçbir zaman aday değil.
-4. **Hiçbiri yoksa slot boş:** `SlotRun(outcome: empty)`.
+**Öncelik (2026-12-07'den beri — her video her platforma):**
+- **Instagram:** taze kuyruk videosu, `queuePosition` sırasıyla; yoksa
+  tekrar (başka platformda çıkmış, Instagram'a gitmemiş).
+- **YouTube/TikTok:**
+  1. **Aktarma:** başka platformda (pratikte Instagram'da) çıkmış, bu
+     platforma gitmemiş kuyruk videosu. En eski ilk yayın önce.
+  2. **Arşiv:** arşiv sırasıyla.
+  3. **Taze:** YALNIZCA Instagram yayın yapamıyorken (duraklatılmış, bağlı
+     değil, token bitmiş). Yapabiliyorken yeni video önce Instagram'a gider.
+  4. Hiçbiri yoksa slot boş: `SlotRun(outcome: empty)`.
+- Instagram rezervi kalktı: YouTube/TikTok yeni videoya dokunmadığı için
+  Instagram'ın önünü kesemiyor.
 
 **Örnekler:**
-- **9 taze video, arşiv yok, günde 1'er slot, sıra IG < YT < TT.**
-  Instagram 1, 4, 7; YouTube 2, 5, 8; TikTok 3, 6, 9 alır. Rezerv bunu
-  bozar: taze video 6'ya inince YouTube/TikTok tekrara düşer. Örnekteki
-  tam bölüşüm ancak havuz rezervden büyükken çıkar.
-- **Arşiv dolu.** YouTube ve TikTok aynı saatte uyanır. YouTube A1'i alır,
-  TikTok A1'i alamaz (bugün ayrıldı) ve A2'yi alır. Ertesi gün YouTube
-  A2'yi, TikTok A1'i alır. Platformlar birbirini atlayarak ilerler, ek bir
-  sıralama gerekmez. Instagram'ın taze videolarına bu dönemde dokunulmaz.
-- **Kıtlık** (taze yalnızca 10 ve 11, rezerv 6). YouTube ve TikTok tekrar
-  alır, ör. Instagram'da 5 gün önce çıkmış 4 ve 5. Instagram 10'u, ertesi
-  gün 11'i yayınlar. Havuz bitince Instagram da tekrara düşer: YouTube'da ya
-  da TikTok'ta çıkmış, Instagram'da hiç olmamış bir video.
+- **3 yeni video, günde 1'er slot, sıra IG < YT < TT.** 1. gün Instagram v1;
+  YouTube ve TikTok boş (v1 bugün Instagram'da). 2. gün Instagram v2,
+  YouTube v1. 3. gün Instagram v3, YouTube v2, TikTok v1. Her video her yere,
+  hiçbiri aynı gün iki yerde değil.
+- **Arşiv dolu, günde 5 YouTube saati.** Her gün Instagram'ın dünkü 2 videosu
+  aktarılır, kalan 3 saat arşivi eritir.
+
+İlk sürüm (2026-12-06) videoları platformlara PAYLAŞTIRIYORDU (Instagram 1,
+4, 7 · YouTube 2, 5, 8 …) ve Instagram'a 3 günlük rezerv ayırıyordu. Kullanıcı
+2026-12-07'de her videonun her yere gitmesini istedi: aksi hâlde Instagram'a
+giden video YouTube'a ancak kıtlıkta "tekrar" olarak gidiyordu ve kullanıcı
+onu yeniden arşive yüklemek zorunda kalacaktı.
 
 **Yarış:** aynı ana düşen YouTube ve TikTok slotları aynı tick'te işlenir.
 "Bugün ayrıldı mı" kontrolü ile ayırma (claim) arasında başka bir tick araya
@@ -109,9 +109,11 @@ yazımdır: `PostPublication(postId, platform)` UNIQUE, INSERT'i başaran alır
 ## 5. Depolama (R2) — saklama kuralları
 K30'un "yayından 2 gün sonra mp4'ü sil" kuralı şöyle genişler:
 - **Normal video:** müşterinin **etkin** tüm platformlarında yayınlandıysa
-  (ya da kalıcı başarısız olduysa) hemen arşivlenir. Etkin platform =
-  bağlı ve slotu olan. Değilse **ilk yayından 7 gün sonra** arşivlenir.
-  7 gün dolunca tekrar adaylığı biter (§3 adım 3).
+  (ya da kalıcı başarısız olduysa) sonuncusundan 2 gün sonra arşivlenir.
+  Etkin platform = bağlı ve slotu olan. Değilse ilk yayından **30 gün**
+  sonra (güvenlik süresi; ilk sürümde 7 gündü, her video her yere gitmeye
+  başlayınca YouTube'a gitmeden siliyordu). TikTok bağlı değilken yeni video
+  onu beklemez; TikTok çalışınca etkin sayılacağı için kendiliğinden beklenir.
 - **Arşiv videosu 7 gün sayacından muaf:** YouTube **ve** TikTok
   tamamlandığında (yayın ya da kalıcı başarısızlık) silinir. Yoksa YouTube
   kotasının dolduğu bir gün video TikTok'a gitmeden silinebilirdi.

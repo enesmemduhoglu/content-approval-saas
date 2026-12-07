@@ -18,7 +18,7 @@ import { retentionDue, runMediaRetention, type MediaRetentionStats } from "@/lib
 import { reportCrash } from "@/lib/db-health";
 import { followUpDecision, parseWakeKind, scheduleFollowUp } from "@/lib/queue-wake";
 import { SLOT_LOOKBACK_MS, SLOT_WINDOW_MS, dueSlots } from "@/lib/queue";
-import { MAX_PUBLICATION_ATTEMPTS, instagramReserve, pickForPlatform } from "@/lib/platform-pick";
+import { MAX_PUBLICATION_ATTEMPTS, pickForPlatform } from "@/lib/platform-pick";
 import { activePlatformSchedules, youtubeQuotaWindow, type ActiveSchedule } from "@/lib/platform-schedule";
 import { sweepPlatformUploads } from "@/lib/platform-upload";
 import { enqueuePlatformUpload } from "@/lib/qstash";
@@ -368,11 +368,11 @@ async function processPlatformSlots(
       }
     }
 
-    const igActive =
+    // Instagram yayın yapabiliyorsa yeni video önce ona (bkz. platform-pick.ts).
+    const instagramActive =
       !settings.paused &&
       isPublishTarget(client) &&
       !isInstagramTokenExpired(client.instagramTokenExpiry);
-    const reserve = instagramReserve(settings, slot.slotAt, igActive);
 
     const picked = await withClientPickLock(client.id, async (tx) => {
       const exclude = new Set<string>();
@@ -381,7 +381,7 @@ async function processPlatformSlots(
         const result = pickForPlatform(platform, candidates, {
           slotAt: slot.slotAt,
           timezone: settings.timezone,
-          reserve,
+          instagramActive,
         });
         if (!result) return null;
         const publicationId = await claimPublication(tx, {
@@ -612,7 +612,7 @@ async function runSlot(
       const result = pickForPlatform("instagram", candidates, {
         slotAt,
         timezone: settings.timezone,
-        reserve: 0,
+        instagramActive: true,
       });
       if (!result) return null;
       // İki FARKLI slot aynı postu seçmiş olabilir; kaybeden sıradakine geçer.

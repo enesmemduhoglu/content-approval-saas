@@ -7,8 +7,13 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-07 (V13c arşiv kodu, commit bekliyor)
-- **2026-12-07 V13c — arşiv** (`feat/v13c-arsiv`, master'dan).
+- **Son güncelleme:** 2026-12-07 (her video her platforma; commit bekliyor)
+- **2026-12-07 — her video her platforma** (`feat/v13-her-platforma`, K37 eki).
+  `pickForPlatform`: YouTube/TikTok sırası aktarma (Instagram'da çıkmış,
+  en eskisi önce) → arşiv; yeni videoya yalnızca Instagram yayın yapamıyorken
+  dokunur. Instagram rezervi (`instagramReserve`) silindi. Saklamanın
+  güvenlik süresi 7 → 30 gün (`REPEAT_VIDEO_TTL_MS`). Göç yok.
+- **2026-12-07 V13c — arşiv** canlıda (#113).
   - Yükleme hedefi: `POST /api/portal/upload` ve `/upload/check` gövdesinde
     `target: "queue" | "archive"` (yoksa kuyruk — eski PWA). Arşiv taslağı
     `isArchive` + seçim sırasıyla `archivePosition`; `complete` arşivi kuyruğa

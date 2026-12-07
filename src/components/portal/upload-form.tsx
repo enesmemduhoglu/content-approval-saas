@@ -228,7 +228,7 @@ export function UploadForm({
             onChange={() => setDestination("queue")}
           />
           <span className="p-target-title">Kuyruğa</span>
-          <span className="p-target-sub">Yeni video. Instagram&apos;a ve YouTube&apos;a sırayla gider.</span>
+          <span className="p-target-sub">Yeni video. Önce Instagram&apos;a, sonraki günlerde YouTube&apos;a da gider.</span>
         </label>
         <label className="p-target">
           <input

@@ -5,7 +5,6 @@ import type {
   PublicationStatus,
   PublishStatus,
 } from "@prisma/client";
-import { slotInstants, type QueueSettings } from "@/lib/queue";
 import { dayKey } from "@/lib/retention-rules";
 
 /**
@@ -13,12 +12,22 @@ import { dayKey } from "@/lib/retention-rules";
  * ağa dokunmaz (`queue.ts` deseni); tick adayları yükler, kilidi tutar, bu
  * fonksiyon yalnızca karar verir.
  *
- * Kullanıcı kararları (docs/video-kuyrugu/V13-coklu-platform.md §2–§3):
- *   • Aynı gün aynı video iki platformda çıkmaz — gün müşterinin saat
- *     diliminde TAKVİM günü, 24 saat değil.
- *   • Öncelik: arşiv (yalnız YouTube/TikTok) → taze → tekrar → boş slot.
- *   • Instagram'ın önümüzdeki 3 gününe yetecek taze video YouTube/TikTok'a
- *     kapalı (rezerv): onlar günde 4–5 video atınca Instagram aç kalmasın.
+ * Kullanıcı kararları (docs/video-kuyrugu/V13-coklu-platform.md §2–§3, K37
+ * ve 2026-12-07 eki):
+ *   • Her video her platforma gider; aynı gün aynı video iki platformda
+ *     çıkmaz — gün müşterinin saat diliminde TAKVİM günü, 24 saat değil.
+ *   • Yeni video ÖNCE Instagram'a. YouTube/TikTok kuyruktaki yeni videoya
+ *     dokunmaz; Instagram'da çıkan video ertesi günden itibaren onların
+ *     sırasına girer ("aktarma").
+ *   • YouTube/TikTok sırası: aktarma (Instagram'dan gelen, eskisi önce) →
+ *     arşiv → boş slot. Kanallar güncel kalsın, kalan saatler arşivi eritsin.
+ *   • Instagram yayın yapamıyorsa (duraklatılmış, bağlı değil) YouTube/TikTok
+ *     yeni videoyu da alabilir — kimsenin almayacağı video beklemesin;
+ *     Instagram dönünce onu "tekrar" adımında yakalar.
+ *
+ * İlk sürüm (2026-12-06) "aynı gün farklı video" ile videoları platformlara
+ * PAYLAŞTIRIYORDU ve Instagram'a 3 günlük rezerv ayırıyordu; kullanıcı her
+ * videonun her yere gitmesini istedi, rezerv gereksiz kaldı.
  *
  * Instagram dalı bugünkü `pickNext`in kuralını BİREBİR korur (caption hazır,
  * `idle`, `pending|approved`, kuyruk sırası): başka platform bağlı değilken
@@ -57,18 +66,24 @@ export type PickCandidate = {
 export type PickContext = {
   slotAt: Date;
   timezone: string;
-  /** Instagram'a ayrılan taze video sayısı (bkz. `instagramReserve`). Instagram'ın kendisi için 0. */
-  reserve: number;
+  /**
+   * Instagram yayın yapabiliyor mu (duraklatılmamış, bağlı, token geçerli).
+   * Doğruysa YouTube/TikTok yeni videoya dokunmaz — önce Instagram.
+   * Instagram'ın kendi seçiminde kullanılmaz.
+   */
+  instagramActive: boolean;
 };
 
-export type PickStep = "archive" | "fresh" | "repeat";
+/**
+ * `relay`: başka platformda çıkmış video bu platforma aktarılıyor.
+ * `repeat`: Instagram'ın, başka platformda çıkmış videoyu alması (yalnız
+ * Instagram yeni video kalmadığında ya da yokken çıkan videoları yakalarken).
+ */
+export type PickStep = "relay" | "archive" | "fresh" | "repeat";
 export type PickResult<T extends PickCandidate> = { post: T; step: PickStep };
 
 /** Geçici hatadan sonra en fazla bu kadar deneme; sonrası kalıcı sayılır. */
 export const MAX_PUBLICATION_ATTEMPTS = 3;
-
-/** Instagram'ın taze videolarını kaç takvim günü için ayırdığımız (kullanıcı kararı). */
-export const INSTAGRAM_RESERVE_DAYS = 3;
 
 const IG_DONE: PublishStatus[] = ["published", "duplicate"];
 /** Instagram'ın bu videoyu "o güne aldığını" gösteren durumlar (yolda ya da çıktı). */
@@ -156,11 +171,7 @@ const byFirstPublish = (a: PickCandidate, b: PickCandidate) =>
   (firstPublishedAt(a)?.getTime() ?? 0) - (firstPublishedAt(b)?.getTime() ?? 0) ||
   a.id.localeCompare(b.id);
 
-/**
- * Instagram'ın taze havuzu, kuyruk sırasıyla. Rezerv bunun BAŞINDAN ayrılır:
- * Instagram sıradakini alacağı için YouTube/TikTok ilk `reserve` videodan
- * sonrakine bakar — kuyruk ekranındaki "IG rezervi" etiketleri de bu sıra.
- */
+/** Instagram'ın taze havuzu, kuyruk sırasıyla. */
 export function instagramFreshPool<T extends PickCandidate>(candidates: T[]): T[] {
   return candidates.filter((p) => instagramEligible(p) && isFresh(p)).sort(byQueue);
 }
@@ -193,52 +204,18 @@ export function pickForPlatform<T extends PickCandidate>(
 
   const usable = candidates.filter((p) => otherEligible(p) && openOnPlatform(p, platform));
 
+  // Aktarma: başka platformda (bugün Instagram) çıkmış, bu platforma henüz
+  // gitmemiş kuyruk videosu — en eski yayın önce, sıra kaymasın.
+  const relay = usable
+    .filter((p) => !p.isArchive && !isFresh(p) && firstPublishedAt(p) !== null && sameDayFree(p))
+    .sort(byFirstPublish)[0];
+  if (relay) return { post: relay, step: "relay" };
+
   const archive = usable.filter((p) => p.isArchive && sameDayFree(p)).sort(byArchive)[0];
   if (archive) return { post: archive, step: "archive" };
 
-  const reserved = new Set(
-    instagramFreshPool(candidates)
-      .slice(0, Math.max(0, ctx.reserve))
-      .map((p) => p.id)
-  );
-  const fresh = usable
-    .filter((p) => !p.isArchive && isFresh(p) && !reserved.has(p.id) && sameDayFree(p))
-    .sort(byQueue)[0];
-  if (fresh) return { post: fresh, step: "fresh" };
-
-  const repeat = usable
-    .filter((p) => !p.isArchive && !isFresh(p) && firstPublishedAt(p) !== null && sameDayFree(p))
-    .sort(byFirstPublish)[0];
-  return repeat ? { post: repeat, step: "repeat" } : null;
-}
-
-// ─── Instagram rezervi ─────────────────────────────────────────────────────
-
-/** "YYYY-MM-DD" + n takvim günü (saat dilimi zaten anahtarda çözülmüş). */
-function addDaysToKey(key: string, n: number): string {
-  const [y, m, d] = key.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
-/**
- * YouTube/TikTok slotu `slotAt`te seçim yaparken Instagram için kaç taze
- * video ayrılır: slotun takvim gününden başlayan `INSTAGRAM_RESERVE_DAYS`
- * gün içinde, `slotAt`ten itibaren kalan Instagram slotlarının sayısı.
- * Sabit 6 değil: Instagram'ın gün/saat ayarı değişince rezerv de değişir.
- * Instagram yayın yapmıyorsa (duraklatılmış ya da bağlı değil) 0 — kimse
- * almayacak videoyu bekletmek arşivi gereksiz yavaşlatırdı.
- */
-export function instagramReserve(
-  settings: Pick<QueueSettings, "slots" | "timezone" | "days">,
-  slotAt: Date,
-  instagramActive: boolean
-): number {
-  if (!instagramActive) return 0;
-  const firstDay = dayKey(slotAt, settings.timezone);
-  const lastDay = addDaysToKey(firstDay, INSTAGRAM_RESERVE_DAYS - 1);
-  // Bir gün fazlası taranır: yerel gün sınırı UTC'ye göre kayık olabilir.
-  const to = new Date(slotAt.getTime() + (INSTAGRAM_RESERVE_DAYS + 1) * 24 * 60 * 60 * 1000);
-  return slotInstants(settings, { from: slotAt, to }).filter(
-    (at) => dayKey(at, settings.timezone) <= lastDay
-  ).length;
+  // Instagram yayın yapamıyorken yeni video beklemesin.
+  if (ctx.instagramActive) return null;
+  const fresh = usable.filter((p) => !p.isArchive && isFresh(p) && sameDayFree(p)).sort(byQueue)[0];
+  return fresh ? { post: fresh, step: "fresh" } : null;
 }

@@ -94,7 +94,7 @@ describe("fileReleaseAt (V13)", () => {
     ).toEqual(d("2026-12-06T09:00:00Z"));
   });
 
-  it("bir platform eksikse ilk yayından 7 gün sonra", () => {
+  it("bir platform eksikse ilk yayından 30 gün sonra (güvenlik süresi)", () => {
     expect(
       fileReleaseAt({
         isArchive: false,
@@ -102,7 +102,7 @@ describe("fileReleaseAt (V13)", () => {
         publications: [pub("youtube", "published", "2026-12-02T09:00:00Z")],
         activeOthers: ["youtube", "tiktok"],
       })
-    ).toEqual(d("2026-12-09T09:00:00Z"));
+    ).toEqual(d("2027-01-01T09:00:00Z"));
   });
 
   it("bağlı olmayan platform beklenmez", () => {
@@ -165,6 +165,6 @@ describe("fileReleaseAt (V13)", () => {
         publications: [pub("youtube", "uploading", "2026-12-02T09:00:00Z")],
         activeOthers: ["youtube"],
       })
-    ).toEqual(d("2026-12-08T09:00:00Z"));
+    ).toEqual(d("2026-12-31T09:00:00Z"));
   });
 });
