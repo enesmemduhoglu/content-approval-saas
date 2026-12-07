@@ -127,6 +127,15 @@ const nextConfig: NextConfig = {
     // `router.refresh()` çağırıyor ve o önbelleği tamamen temizliyor.
     staleTimes: { dynamic: 30 },
   },
+  // YouTube'a gitmeden önce kare videoyu 9:16'ya çeviren ffmpeg ikili dosyası
+  // (video-vertical.ts). Paket paketlenmez: yolu `__dirname`den hesaplıyor,
+  // webpack'e girerse yol bozulur ve ikili bulunamaz. İkili dosya da yalnızca
+  // yükleme işçisinin fonksiyonuna konur (~80 MB; diğer fonksiyonlar şişmesin).
+  serverExternalPackages: ["ffmpeg-static"],
+  // Anahtar bir glob: "[id]" karakter sınıfı sayılıp eşleşmiyordu, "**" şart.
+  outputFileTracingIncludes: {
+    "/api/platform/upload/**": ["./node_modules/ffmpeg-static/ffmpeg*"],
+  },
 };
 
 export default nextConfig;

@@ -7,7 +7,19 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-07 (her video her platforma; commit bekliyor)
+- **Son güncelleme:** 2026-12-07 (YouTube dikey çevirme ve meta veri; commit bekliyor)
+- **2026-12-07 — YouTube'a dikey (9:16) ve meta veri** (`docs/youtube-uretim-modu`).
+  Arşivin eski kare videoları Shorts'ta "kalın" kutu çıkıyordu (YouTube
+  dosyayı olduğu gibi gösteriyor). `video-vertical.ts`: işçi yüklemeden
+  önce kare/4:5 videoyu ffmpeg'le 1080×1920'ye, üst-alta BEYAZ bantla
+  çeviriyor (kullanıcı kararı; yazı kesilmez), kopyayı R2'de orijinalin
+  yanına `.dikey.mp4` yazıyor — devam çağrısı aynı baytları okusun diye.
+  Zaten dikey olan (dönüş bilgisi dahil) dokunulmaz; çevirme patlarsa
+  orijinal gider. `ffmpeg-static` yalnız işçi fonksiyonuna izleniyor
+  (`next.config.ts`). Saklama süresi dolunca kopya da silinir. Meta veri:
+  kategori Eğitim (27), dil tr, etiketler hashtag'lerden. Gerçek ffmpeg'le
+  test (`video-vertical.test.ts`); 30 sn'lik 1080×1080 tek çekirdekte ~9 sn.
+  Canlıda henüz denenmedi: Vercel'de ilk kare arşiv videosunun yüklemesi.
 - **2026-12-07 — her video her platforma** (`feat/v13-her-platforma`, K37 eki).
   `pickForPlatform`: YouTube/TikTok sırası aktarma (Instagram'da çıkmış,
   en eskisi önce) → arşiv; yeni videoya yalnızca Instagram yayın yapamıyorken

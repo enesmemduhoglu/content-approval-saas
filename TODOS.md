@@ -46,6 +46,8 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       - YouTube API denetimi: kota (~6 yükleme/gün) ve denetimsiz projelerin
         videolarını Google'ın sonradan gizliye kilitleme riski;
       - TikTok geliştirici başvurusu, sonra V13d.
+      YouTube'a dikey çevirme (ffmpeg, beyaz bant) kodda; Vercel'de ilk
+      kare video yüklemesinde süre ve `.dikey.mp4` kopyası kontrol edilmeli.
       Bilinçli olarak bırakılanlar:
       - Kuyruk ekranındaki "Bugün" planı ve arşivin "~N günde biter" tahmini;
       - TikTok bağlama (V13d; kart "Yakında" gösteriyor);
