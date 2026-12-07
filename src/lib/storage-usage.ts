@@ -105,3 +105,34 @@ export function storageView(usage: PrefixUsage): StorageView {
     line,
   };
 }
+
+// ─── V13c — arşiv kapasitesi ────────────────────────────────────────────────
+
+/**
+ * Arşive yükleme bu kadarlık yeri KUYRUĞA bırakır (K37, ~25 video). Arşiv
+ * yalnızca boş alanla sınırlı ve TikTok'u beklerken birikiyor; pay olmasa
+ * eski videolar bucket'ı doldurup yeni videonun yüklenmesini kilitlerdi.
+ * Kuyruk yüklemesi bugünkü gibi yalnızca 9 GB'a bakar — arşiv kuyruğu
+ * hiçbir zaman kapatamaz.
+ */
+export const ARCHIVE_QUEUE_RESERVE_BYTES = 2 * 1000 ** 3;
+const ARCHIVE_LIMIT_BYTES = STORAGE_QUOTA_BYTES - ARCHIVE_QUEUE_RESERVE_BYTES;
+
+/** Arşiv yüklemesinin tavanı; `null` = sığıyor. Metin "kaç video" diye konuşur. */
+export function archiveUploadBlockedReason(
+  usedBytes: number,
+  incomingBytes: number,
+  averageBytes: number
+): string | null {
+  if (usedBytes + incomingBytes <= ARCHIVE_LIMIT_BYTES) return null;
+  const left = archiveVideosLeft(usedBytes, averageBytes);
+  if (left === 0) {
+    return "Arşiv alanı dolu. YouTube ve TikTok'ta çıkan videolar silindikçe yer açılır.";
+  }
+  return `Seçtiğin videolar arşive sığmıyor: yer yaklaşık ${left} video kadar. Daha az video seç.`;
+}
+
+/** Arşive kabaca kaç video daha sığar (kuyruk payı düşülmüş). */
+export function archiveVideosLeft(usedBytes: number, averageBytes: number): number {
+  return Math.max(0, Math.floor((ARCHIVE_LIMIT_BYTES - usedBytes) / averageBytes));
+}

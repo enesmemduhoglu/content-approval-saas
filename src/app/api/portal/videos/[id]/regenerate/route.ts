@@ -36,7 +36,7 @@ export async function POST(
 
   const scoped = getClientScopedDb(guard.session);
   if (!(await scoped.posts.requestRegenerate(id))) {
-    const current = await scoped.posts.findById(id);
+    const current = (await scoped.posts.findById(id)) ?? (await scoped.archive.findById(id));
     if (!current) return notFound();
     return NextResponse.json(
       {

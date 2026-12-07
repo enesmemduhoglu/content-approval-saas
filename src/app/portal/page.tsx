@@ -21,6 +21,11 @@ import { isAdEligible } from "@/lib/ads";
 import { adProjectionText, nextAdProjection } from "@/lib/portal-ads";
 import { isInstagramBlocked } from "@/lib/portal-instagram";
 import { calendarDaysUntil, deletionLabel } from "@/lib/retention-rules";
+import { ArchiveView } from "@/components/portal/archive-view";
+import { archiveCounts, archivePlatformState } from "@/lib/portal-archive";
+import { r2Configured } from "@/lib/storage-r2";
+import { archiveVideosLeft, averagePostBytes } from "@/lib/storage-usage";
+import { firstCaptionLine } from "@/lib/portal-format";
 
 export const dynamic = "force-dynamic";
 
@@ -138,10 +143,92 @@ function RunwayLine({ headline, sub, level }: RunwayRow) {
   );
 }
 
-export default async function PortalQueuePage() {
+/**
+ * V13c — "Kuyruk | Arşiv" sekmeleri (kanvas "V13-Kuyruk"/"V13-Arsiv"). Sekme
+ * URL'de (`?sekme=arsiv`): Yükle ekranının "Arşive git"i ve geri tuşu doğru
+ * sekmeye dönsün. Bağlantı, sekme düğmesi değil — her biri ayrı sayfa çizimi.
+ */
+function QueueTabs({ active }: { active: "queue" | "archive" }) {
+  return (
+    <nav className="p-seg" aria-label="Kuyruk ve arşiv">
+      <Link href="/portal" className="p-seg-tab" aria-current={active === "queue" ? "page" : undefined}>
+        Kuyruk
+      </Link>
+      <Link
+        href="/portal?sekme=arsiv"
+        className="p-seg-tab"
+        aria-current={active === "archive" ? "page" : undefined}
+      >
+        Arşiv
+      </Link>
+    </nav>
+  );
+}
+
+async function ArchiveTab({
+  scoped,
+  clientId,
+  timezone,
+  now,
+}: {
+  scoped: ReturnType<typeof getClientScopedDb>;
+  clientId: string;
+  timezone: string;
+  now: Date;
+}) {
+  const [videos, usage] = await Promise.all([
+    scoped.archive.list(),
+    r2Configured() ? scoped.storage.usage().catch(() => null) : Promise.resolve(null),
+  ]);
+  const cards = await Promise.all(videos.map((v) => toCard(v, clientId)));
+  return (
+    <ArchiveView
+      counts={archiveCounts(videos)}
+      room={usage ? archiveVideosLeft(usage.totalBytes, averagePostBytes(usage)) : null}
+      cards={cards.map((card) => ({
+        id: card.id,
+        title:
+          card.captionStatus === "ready" || card.caption
+            ? firstCaptionLine(card.caption) || "Caption yok"
+            : "Caption hazırlanıyor",
+        coverUrl: card.coverUrl,
+        youtube: archivePlatformState(card.publications, "youtube", timezone, now),
+        tiktok: archivePlatformState(card.publications, "tiktok", timezone, now),
+      }))}
+    />
+  );
+}
+
+export default async function PortalQueuePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ sekme?: string }>;
+}) {
   const session = await requirePortalSession();
   const scoped = getClientScopedDb(session);
   const now = new Date();
+  const tab = (await searchParams)?.sekme === "arsiv" ? "archive" : "queue";
+  if (tab === "archive") {
+    const [client, settings, { app }] = await Promise.all([
+      scoped.client.get(),
+      scoped.settings.get(),
+      getPortalContext(),
+    ]);
+    return (
+      <PortalShell
+        title="Kuyruk"
+        brand={{ name: client?.name ?? app.name, iconSrc: `${app.iconBase}/icon-192.png` }}
+      >
+        <QueueTabs active="archive" />
+        <ArchiveTab
+          scoped={scoped}
+          clientId={session.clientId}
+          timezone={settings?.timezone ?? "Europe/Istanbul"}
+          now={now}
+        />
+      </PortalShell>
+    );
+  }
   const [client, queue, outside, settings, { app }, instagram, ads] = await Promise.all([
     scoped.client.get(),
     scoped.posts.listQueue(),
@@ -248,6 +335,7 @@ export default async function PortalQueuePage() {
       title="Kuyruk"
       brand={{ name: client?.name ?? app.name, iconSrc: `${app.iconBase}/icon-192.png` }}
     >
+      <QueueTabs active="queue" />
       {nextView}
       {adProjection && (
         <Link href="/portal/reklamlar" className="p-next-ad">

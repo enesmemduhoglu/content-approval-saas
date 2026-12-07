@@ -115,6 +115,8 @@ K30'un "yayından 2 gün sonra mp4'ü sil" kuralı şöyle genişler:
 - **Arşiv videosu 7 gün sayacından muaf:** YouTube **ve** TikTok
   tamamlandığında (yayın ya da kalıcı başarısızlık) silinir. Yoksa YouTube
   kotasının dolduğu bir gün video TikTok'a gitmeden silinebilirdi.
+  2026-12-07: bu bağlantıdan BAĞIMSIZ — TikTok henüz bağlı değilken de
+  beklenir (K37 eki).
 - **Kalıcı başarısızlık** (format, telif, platformun reddi) ajansa
   `notifyAgencyTeam` ile bildirilir. Video sonsuza kadar alanda kalmaz.
 - **Silme tablosu:** `PUBLISHED_VIDEO_TTL_MS` 2 → 7 gün, yeni "tüm etkin

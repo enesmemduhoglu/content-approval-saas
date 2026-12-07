@@ -16,7 +16,7 @@ import {
   r2Configured,
   signPutUrl,
 } from "@/lib/storage-r2";
-import { uploadBlockedReason } from "@/lib/storage-usage";
+import { archiveUploadBlockedReason, averagePostBytes, uploadBlockedReason } from "@/lib/storage-usage";
 
 /**
  * Video kuyruğu (V3) — yükleme başlatma (README §7 "Yükle" 1. adım).
@@ -67,9 +67,9 @@ export async function POST(request: Request) {
   // Kota deseni (F7): 429 değil 403 — bu bir hız sınırı değil, tavan. Say-sonra-
   // yaz yarışa açık (iki eşzamanlı seçim birlikte geçebilir); 1 GB'lık pay
   // bunun için (bkz. storage-usage.ts).
-  let usedBytes: number;
+  let usage: Awaited<ReturnType<typeof prefixUsage>>;
   try {
-    usedBytes = (await prefixUsage(ALL_CLIENTS_PREFIX)).totalBytes;
+    usage = await prefixUsage(ALL_CLIENTS_PREFIX);
   } catch (error) {
     // Okunamayan doluluk "sığar" sayılmaz: tavanın tek işi taşmayı önlemek.
     // İmzalama da aynı R2'ye gidiyor, yani bu anda yükleme zaten yürümezdi.
@@ -80,12 +80,17 @@ export async function POST(request: Request) {
     );
   }
   const incomingBytes = parsed.files.reduce((sum, file) => sum + file.size, 0);
-  const blocked = uploadBlockedReason(usedBytes, incomingBytes);
+  // V13c: arşiv kuyruğa 2 GB bırakır (bkz. storage-usage.ts); kuyruk
+  // yüklemesi yalnızca 9 GB'a bakar, arşiv onu hiçbir zaman kapatmaz.
+  const blocked =
+    parsed.target === "archive"
+      ? archiveUploadBlockedReason(usage.totalBytes, incomingBytes, averagePostBytes(usage))
+      : uploadBlockedReason(usage.totalBytes, incomingBytes);
   if (blocked) {
     return NextResponse.json({ error: blocked, field: "files" }, { status: 403 });
   }
 
-  const drafts = await scoped.posts.createDrafts(parsed.files);
+  const drafts = await scoped.posts.createDrafts(parsed.files, parsed.target);
 
   // Büyük dosyalar için R2 çok parçalı yüklemesi, ardından istemciye dönecek
   // imzalar. İkisi AYNI try içinde: herhangi biri patlarsa istemci yüklemeye

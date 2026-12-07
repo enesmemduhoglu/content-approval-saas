@@ -101,7 +101,7 @@ async function archivePublished(now: Date, stats: MediaRetentionStats): Promise<
       videoKey: { not: null },
       OR: [
         // `duplicate`te `publishedAt` boş kalabiliyor; son değişiklik yedek
-        // (`videoArchivesAt` ekrandaki sayacı aynı kuralla hesaplıyor).
+        // (ekrandaki sayaç `portal-media.ts > toCard` aynı `fileReleaseAt`i kullanıyor).
         { publishStatus: DONE, OR: [{ publishedAt: { lt: cutoff } }, { publishedAt: null, updatedAt: { lt: cutoff } }] },
         {
           publications: {

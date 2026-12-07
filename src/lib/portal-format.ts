@@ -229,3 +229,15 @@ export function publicationLabel(
       return "Platform kabul etmedi — ajansına haber verildi";
   }
 }
+
+/**
+ * V13c — liste kartının başlığı: caption'ın hashtag olmayan ilk satırı.
+ * Arşiv kartında caption'ın tamamı kalabalık; kanvas tek satır gösteriyor.
+ */
+export function firstCaptionLine(caption: string): string {
+  const line = caption
+    .split("\n")
+    .map((part) => part.trim())
+    .find((part) => part && !part.startsWith("#"));
+  return line ?? "";
+}

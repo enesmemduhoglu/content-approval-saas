@@ -1,6 +1,6 @@
 import { keyBelongsToClient, r2Configured, signDisplayUrl } from "@/lib/storage-r2";
 import type { PortalVideo } from "@/lib/client-scoped-db";
-import { outsideDeletesAt, videoArchivesAt } from "@/lib/retention-rules";
+import { fileReleaseAt, outsideDeletesAt } from "@/lib/retention-rules";
 
 /**
  * Video kuyruğu (V3) — portal yanıtlarına giden imzalı GET URL'leri.
@@ -41,15 +41,33 @@ export type PortalVideoCard = Omit<PortalVideo, "videoKey" | "frameKeys"> & {
   videoArchived: boolean;
 };
 
-export async function toCard(video: PortalVideo, clientId: string): Promise<PortalVideoCard> {
+export async function toCard(
+  video: PortalVideo,
+  clientId: string,
+  /** Müşterinin bağlı ve çalışan YouTube/TikTok'u (`platforms.activeOthers`). */
+  activeOthers: ("youtube" | "tiktok")[] = []
+): Promise<PortalVideoCard> {
   const { videoKey, frameKeys, ...rest } = video;
-  const done = video.publishStatus === "published" || video.publishStatus === "duplicate";
+  const igDone = video.publishStatus === "published" || video.publishStatus === "duplicate";
+  // V13c: "yayınlandı" artık Instagram'la sınırlı değil — YouTube'a giden
+  // taze video da Geçmiş'te ve sayacı aynı saf kuraldan (`fileReleaseAt`,
+  // temizlik işi de onu kullanıyor) hesaplanıyor.
+  const published = igDone || video.publications.some((p) => p.status === "published");
+  const releaseAt =
+    published && videoKey
+      ? fileReleaseAt({
+          isArchive: video.isArchive,
+          instagramDoneAt: igDone ? (video.publishedAt ?? video.updatedAt) : null,
+          publications: video.publications,
+          activeOthers,
+        })
+      : null;
   return {
     ...rest,
     coverUrl: await signIfOwned(frameKeys[0], clientId),
-    deletesAt: done ? null : outsideDeletesAt(video.outsideAt),
-    videoKeptUntil: done && videoKey ? videoArchivesAt(video.publishedAt, video.updatedAt) : null,
-    videoArchived: done && !videoKey,
+    deletesAt: published ? null : outsideDeletesAt(video.outsideAt),
+    videoKeptUntil: releaseAt,
+    videoArchived: published && !videoKey,
   };
 }
 
@@ -58,9 +76,13 @@ export type PortalVideoDetail = PortalVideoCard & {
   frameUrls: string[];
 };
 
-export async function toDetail(video: PortalVideo, clientId: string): Promise<PortalVideoDetail> {
+export async function toDetail(
+  video: PortalVideo,
+  clientId: string,
+  activeOthers: ("youtube" | "tiktok")[] = []
+): Promise<PortalVideoDetail> {
   const [card, videoUrl, frameUrls] = await Promise.all([
-    toCard(video, clientId),
+    toCard(video, clientId, activeOthers),
     signIfOwned(video.videoKey, clientId),
     Promise.all(video.frameKeys.map((key) => signIfOwned(key, clientId))),
   ]);

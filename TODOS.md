@@ -33,20 +33,16 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       [`V13-coklu-platform.md`](docs/video-kuyrugu/V13-coklu-platform.md), kod yok.
       İlk adım elle ve uzun: Google (ayrı proje, OAuth doğrulaması, YouTube API
       denetimi + kota) ve TikTok (Content Posting API denetimi) başvuruları.
-      V13a canlıda (#111). V13b (YouTube) `feat/v13b-youtube` branch'inde;
-      Google projesi ve Vercel env'i hazır, yerelde gerçek kanala yükleme
-      denendi (2026-12-07). Kalan deneme: iPhone PWA'dan bağlama dönüşü. Google
-      uygulaması test modunda: videolar private, token 7 günde ölür — doğrulama
-      ve YouTube API denetimi başvurusu sırada. Sonra V13c arşiv → V13d TikTok.
-      V13b'de bilinçli olarak bırakılanlar:
-      - YouTube başlığını portalda DÜZENLEME (şimdilik yalnızca gösteriliyor; caption
-        üretimi yazıyor, yükleme yoksa caption'ın ilk satırından türetiyor);
-      - "Kuyruk" ekranındaki "Bugün" planı ve Geçmiş platform rozetleri (V13c);
-      - TikTok bağlama (V13d; kart "Yakında" gösteriyor).
-      Bilinçli olarak V13a dışında bırakılanlar:
-      - portalın "videon N gün sonra silinir" sayacı (`videoArchivesAt`) hâlâ
-        yalnız Instagram'a bakıyor: kanalsız müşteride doğru, V13c'de platformlu olur;
-      - YouTube/TikTok yetim SlotRun kapatma: V13b'de, işçiyle birlikte.
+      V13a (#111) ve V13b (#112, YouTube) canlıda; Furkan'ın kanalı bağlı.
+      V13c (arşiv) `feat/v13c-arsiv`te. Google uygulaması test modunda:
+      videolar private, token 7 günde ölür — doğrulama ve YouTube API denetimi
+      başvurusu sırada. Sonra V13d TikTok.
+      Bilinçli olarak bırakılanlar:
+      - Kuyruk ekranındaki "Bugün" planı ve arşivin "~N günde biter" tahmini;
+      - TikTok bağlama (V13d; kart "Yakında" gösteriyor);
+      - arşiv TikTok'u bekliyor (K37 eki): TikTok hiç gelmezse arşiv R2'de
+        kalır — o gün "TikTok'suz arşivi bırak" kararı gerekir;
+      - arşiv bitince bölümü kaldırmak.
       Göçten önce prod'un yedeği alındı: Neon branch `yedek-v13a-oncesi-2026-12-06`
       (`br-winter-butterfly-avsn5zi3`, compute'suz). V13a canlıda birkaç gün sorunsuz
       koşunca silinmeli (ücretsiz planın branch sayısından yiyor).

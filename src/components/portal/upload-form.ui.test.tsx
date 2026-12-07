@@ -293,6 +293,7 @@ describe("UploadForm — aynı video uyarısı", () => {
     await screen.findByText("Kuyruğa eklendi · caption hazırlanıyor");
     const checkCall = fetchMock.mock.calls.find(([url]) => url === "/api/portal/upload/check")!;
     expect(JSON.parse((checkCall[1] as RequestInit).body as string)).toEqual({
+      target: "queue",
       files: [
         { size: 4, name: "IMG_2041.MOV" },
         { size: 2, name: "IMG_2044.MOV" },
@@ -339,5 +340,27 @@ describe("UploadForm — aynı video uyarısı", () => {
     pickFiles(two());
     await waitFor(() => expect(screen.getAllByText("Kuyruğa eklendi · caption hazırlanıyor")).toHaveLength(2));
     expect(uploadCalls[0].files).toHaveLength(2);
+  });
+});
+
+describe("UploadForm — kuyruğa / arşive (V13c)", () => {
+  it("varsayılan kuyruk; 'Arşive' seçilince istek arşiv hedefiyle gider ve kart arşivi söyler", async () => {
+    render(<UploadForm archiveRoom={64} />);
+    expect(screen.getByRole("radio", { name: /Kuyruğa/ })).toHaveProperty("checked", true);
+    expect(screen.queryByText(/Arşive yaklaşık/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Arşive/ }));
+    expect(screen.getByText(/Arşive yaklaşık 64 video sığar/)).toBeTruthy();
+    pickVideo();
+
+    await screen.findByText("Arşive eklendi · caption hazırlanıyor");
+    expect(uploadBody()).toMatchObject({ target: "archive" });
+    expect(screen.getByRole("link", { name: "Arşive git" }).getAttribute("href")).toBe("/portal?sekme=arsiv");
+  });
+
+  it("?hedef=arsiv ile açılınca arşiv seçili gelir", () => {
+    render(<UploadForm initialDestination="archive" archiveRoom={0} />);
+    expect(screen.getByRole("radio", { name: /Arşive/ })).toHaveProperty("checked", true);
+    expect(screen.getByText(/Arşiv alanı dolu/)).toBeTruthy();
   });
 });
