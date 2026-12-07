@@ -14,6 +14,11 @@ vi.mock("@/lib/storage-r2", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/storage-r2")>();
   return { ...actual, headObject: vi.fn(), getObjectRange: vi.fn() };
 });
+// Dikey çevirme kendi testinde (video-vertical.test.ts, gerçek ffmpeg); burada
+// yalnızca işçinin hangi anahtarı okuduğu sınanıyor.
+vi.mock("@/lib/video-vertical", () => ({
+  youtubeSourceKey: vi.fn(async (videoKey: string) => ({ key: videoKey, converted: false })),
+}));
 vi.mock("@/lib/email", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/email")>();
   return { ...actual, sendAgencyNoticeEmail: vi.fn(async () => ({ sent: true })) };
@@ -41,6 +46,7 @@ import {
   startUpload,
   uploadChunk,
 } from "@/lib/youtube";
+import { youtubeSourceKey } from "@/lib/video-vertical";
 import { createAgency, createClient, resetDb } from "@tests/helpers/db";
 import { createPortalPost } from "@tests/helpers/portal";
 import { qstashMock, resetQstashMock } from "@tests/helpers/qstash";
@@ -118,6 +124,31 @@ describe("runPlatformUpload — mutlu yol", () => {
     expect(vi.mocked(startUpload).mock.calls[0][0]).toMatchObject({ title: "Make mi do mu?", size: 20 * MB });
     expect(await row(pub.id)).toMatchObject({ status: "published", externalId: "vid123", uploadUri: null });
     expect(await slotRun()).toMatchObject({ outcome: "published" });
+  });
+
+  it("kare video: 9:16'ya çevrilmiş kopyanın baytlarını yükler, hashtag'ler etiket olur", async () => {
+    const pub = await publication();
+    const post = await db.post.findUniqueOrThrow({ where: { id: postId } });
+    const derived = post.videoKey!.replace(/\.mp4$/, ".dikey.mp4");
+    vi.mocked(youtubeSourceKey).mockResolvedValueOnce({ key: derived, converted: true });
+    chunksSucceed();
+
+    expect(await runPlatformUpload(pub.id)).toBe("published");
+    expect(vi.mocked(youtubeSourceKey).mock.calls[0]).toEqual([
+      post.videoKey,
+      expect.objectContaining({ resume: false }),
+    ]);
+    expect(vi.mocked(headObject)).toHaveBeenCalledWith(derived);
+    expect(new Set(vi.mocked(getObjectRange).mock.calls.map((c) => c[0]))).toEqual(new Set([derived]));
+    expect(vi.mocked(startUpload).mock.calls[0][0]).toMatchObject({ tags: ["ingilizce"] });
+  });
+
+  it("açık oturumla devam ederken çevirme kararı değişmez (resume)", async () => {
+    const pub = await publication({ status: "uploading", uploadUri: "https://upload.example/s1", updatedAt: new Date(0) });
+    vi.mocked(queryUpload).mockResolvedValue({ done: true, videoId: "vid9" });
+
+    expect(await runPlatformUpload(pub.id)).toBe("published");
+    expect(vi.mocked(youtubeSourceKey).mock.calls[0][1]).toMatchObject({ resume: true });
   });
 
   it("yarıda kalmış yükleme: YouTube 'tamam' diyorsa yeniden yüklemez", async () => {

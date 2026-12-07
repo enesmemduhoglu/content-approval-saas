@@ -260,6 +260,25 @@ export function videoTitle(youtubeTitle: string | null, caption: string): string
   return clean.length > YOUTUBE_TITLE_MAX ? `${clean.slice(0, YOUTUBE_TITLE_MAX - 1).trimEnd()}…` : clean;
 }
 
+/**
+ * Caption'daki hashtag'lerden YouTube etiketleri: "#ingilizce" → "ingilizce".
+ * YouTube etiketlerin toplamını 500 karakterle sınırlıyor (aşan yükleme
+ * `invalidTags` ile reddedilir); sınıra kadar sırayla alınır, tekrarlar atılır.
+ */
+export function videoTags(caption: string): string[] {
+  const tags: string[] = [];
+  let total = 0;
+  for (const match of caption.matchAll(/#([\p{L}\p{N}_]+)/gu)) {
+    const tag = match[1];
+    if (tags.some((t) => t.toLocaleLowerCase("tr") === tag.toLocaleLowerCase("tr"))) continue;
+    // Virgül ayracı da sayılıyor; temkinli pay.
+    if (total + tag.length + 2 > 480) break;
+    tags.push(tag);
+    total += tag.length + 2;
+  }
+  return tags;
+}
+
 /** Açıklama 5000 bayt sınırlı; `<`/`>` başlıktaki gerekçeyle çıkarılır. */
 export function videoDescription(caption: string): string {
   const clean = caption.replace(/[<>]/g, "");
@@ -270,12 +289,23 @@ export function videoDescription(caption: string): string {
 
 // ─── Resumable yükleme ─────────────────────────────────────────────────────
 
+/**
+ * Yükleme meta verisi (2026-12-07): kategori "Eğitim" (27; eskiden "Kişiler
+ * ve Bloglar" 22 — kanal bir İngilizce öğretmeninin, YouTube öneride
+ * kategoriyi kullanıyor), dil Türkçe (açıklama ve konuşma), etiketler
+ * caption'ın hashtag'lerinden. `containsSyntheticMedia: false`: içerik
+ * gerçek çekim; YouTube yeni yüklemelerde bunu da soruyor.
+ */
+export const UPLOAD_CATEGORY_ID = "27";
+export const UPLOAD_LANGUAGE = "tr";
+
 export async function startUpload(input: {
   accessToken: string;
   size: number;
   contentType: string;
   title: string;
   description: string;
+  tags?: string[];
 }): Promise<string> {
   const res = await call(
     UPLOAD_URL,
@@ -288,10 +318,24 @@ export async function startUpload(input: {
         "X-Upload-Content-Type": input.contentType,
       },
       body: JSON.stringify({
-        snippet: { title: input.title, description: input.description, categoryId: "22" },
+        snippet: {
+          title: input.title,
+          description: input.description,
+          categoryId: UPLOAD_CATEGORY_ID,
+          defaultLanguage: UPLOAD_LANGUAGE,
+          defaultAudioLanguage: UPLOAD_LANGUAGE,
+          ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
+        },
         // Açık bildirim şart: YouTube çocuklara yönelik içerik sorusunu
         // cevapsız bırakan yüklemeyi kısıtlıyor.
-        status: { privacyStatus: "public", selfDeclaredMadeForKids: false },
+        status: {
+          privacyStatus: "public",
+          selfDeclaredMadeForKids: false,
+          containsSyntheticMedia: false,
+          embeddable: true,
+          publicStatsViewable: true,
+          license: "youtube",
+        },
       }),
     },
     "YouTube yükleme oturumu"

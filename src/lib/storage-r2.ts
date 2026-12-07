@@ -250,6 +250,34 @@ export async function getObjectRange(key: string, start: number, end: number): P
   return out.Body.transformToByteArray();
 }
 
+/**
+ * V13 — nesneyi diske indirir (YouTube'a gitmeden önce dikey çevirme,
+ * `video-vertical.ts`). Akışla: 300 MB'lık video belleğe alınmaz.
+ */
+export async function downloadObjectToFile(key: string, path: string): Promise<void> {
+  const { client, bucket } = r2();
+  const out = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  if (!out.Body) throw new Error("R2 nesnesi boş döndü");
+  const { createWriteStream } = await import("node:fs");
+  const { pipeline } = await import("node:stream/promises");
+  await pipeline(out.Body as NodeJS.ReadableStream, createWriteStream(path));
+}
+
+/** V13 — diskteki dosyayı nesne olarak yazar (tek PUT; R2 sınırı 5 GB). */
+export async function uploadFileAsObject(key: string, path: string, contentType: string): Promise<void> {
+  const { client, bucket } = r2();
+  const { createReadStream, statSync } = await import("node:fs");
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: createReadStream(path),
+      ContentLength: statSync(path).size,
+      ContentType: contentType,
+    })
+  );
+}
+
 /** Best-effort; silinemeyen nesne akışı düşürmez (post silme yolundaki Blob deseni). */
 export async function deleteObject(key: string): Promise<boolean> {
   try {

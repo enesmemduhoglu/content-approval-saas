@@ -11,6 +11,7 @@ import {
   startUpload,
   uploadChunk,
   videoDescription,
+  videoTags,
   videoTitle,
 } from "@/lib/youtube";
 
@@ -124,7 +125,42 @@ describe("resumable yükleme", () => {
     expect(uri).toBe("https://up/1");
     const [, init] = fetchMock.mock.calls[0];
     expect(init.headers["X-Upload-Content-Length"]).toBe("10");
-    expect(JSON.parse(init.body).status).toEqual({ privacyStatus: "public", selfDeclaredMadeForKids: false });
+    const body = JSON.parse(init.body);
+    expect(body.status).toEqual({
+      privacyStatus: "public",
+      selfDeclaredMadeForKids: false,
+      containsSyntheticMedia: false,
+      embeddable: true,
+      publicStatsViewable: true,
+      license: "youtube",
+    });
+    // Kategori "Eğitim", dil Türkçe; etiket verilmezse alan hiç gönderilmez.
+    expect(body.snippet).toEqual({
+      title: "t",
+      description: "d",
+      categoryId: "27",
+      defaultLanguage: "tr",
+      defaultAudioLanguage: "tr",
+    });
+  });
+
+  it("etiketler gövdeye gider", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 200, headers: { location: "https://up/1" } }));
+    await startUpload({ accessToken: ACCESS, size: 10, contentType: "video/mp4", title: "t", description: "d", tags: ["ingilizce"] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).snippet.tags).toEqual(["ingilizce"]);
+  });
+
+  it("videoTags: hashtag'lerden, tekrarsız, Türkçe harfli, 500 karakter sınırının altında", () => {
+    expect(videoTags("Make mi do mu?\n#ingilizce #İngilizceÖğreniyorum #ingilizce #shorts")).toEqual([
+      "ingilizce",
+      "İngilizceÖğreniyorum",
+      "shorts",
+    ]);
+    expect(videoTags("Hashtag yok")).toEqual([]);
+    const many = Array.from({ length: 60 }, (_, i) => `#etiket${i}abcdef`).join(" ");
+    const tags = videoTags(many);
+    expect(tags.reduce((sum, tag) => sum + tag.length + 2, 0)).toBeLessThanOrEqual(480);
+    expect(tags.length).toBeGreaterThan(10);
   });
 
   it("Range başlığından sıradaki bayt", () => {

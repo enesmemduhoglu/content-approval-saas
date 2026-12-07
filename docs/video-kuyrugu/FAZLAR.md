@@ -7,7 +7,19 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-07 (her video her platforma; commit bekliyor)
+- **Son güncelleme:** 2026-12-07 (YouTube dikey çevirme ve meta veri; commit bekliyor)
+- **2026-12-07 — YouTube'a dikey (9:16) ve meta veri** (`docs/youtube-uretim-modu`).
+  Arşivin eski kare videoları Shorts'ta "kalın" kutu çıkıyordu (YouTube
+  dosyayı olduğu gibi gösteriyor). `video-vertical.ts`: işçi yüklemeden
+  önce kare/4:5 videoyu ffmpeg'le 1080×1920'ye, üst-alta BEYAZ bantla
+  çeviriyor (kullanıcı kararı; yazı kesilmez), kopyayı R2'de orijinalin
+  yanına `.dikey.mp4` yazıyor — devam çağrısı aynı baytları okusun diye.
+  Zaten dikey olan (dönüş bilgisi dahil) dokunulmaz; çevirme patlarsa
+  orijinal gider. `ffmpeg-static` yalnız işçi fonksiyonuna izleniyor
+  (`next.config.ts`). Saklama süresi dolunca kopya da silinir. Meta veri:
+  kategori Eğitim (27), dil tr, etiketler hashtag'lerden. Gerçek ffmpeg'le
+  test (`video-vertical.test.ts`); 30 sn'lik 1080×1080 tek çekirdekte ~9 sn.
+  Canlıda henüz denenmedi: Vercel'de ilk kare arşiv videosunun yüklemesi.
 - **2026-12-07 — her video her platforma** (`feat/v13-her-platforma`, K37 eki).
   `pickForPlatform`: YouTube/TikTok sırası aktarma (Instagram'da çıkmış,
   en eskisi önce) → arşiv; yeni videoya yalnızca Instagram yayın yapamıyorken
@@ -34,8 +46,11 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
   - Kanvastaki Kuyruk "Bugün" planı ve "~N günde biter" tahmini bilinçli
     olarak yok (kalabalık; tahmin TikTok yokken yanıltıcı).
 - **V13b — YouTube canlıda** (#112, 2026-12-07). Furkan'ın kanalı prod
-  portalda iPhone PWA'dan bağlandı (PWA dönüşü çalıştı). Google uygulaması
-  test modunda: videolar private, token 7 günde ölür.
+  portalda iPhone PWA'dan bağlandı (PWA dönüşü çalıştı). İlk canlı yükleme
+  21:59'da, herkese açık. Google uygulaması "In production" (doğrulamasız;
+  bağlarken uyarı, 100 kullanıcı sınırı), kanal sonra yeniden bağlandı —
+  token 7 günde ölmüyor. Test modunda "videolar private kalır" beklentisi
+  yanlış çıktı: kilit uygulanmadı (Google sonradan uygulayabilir).
 - **2026-12-06 V13a — çok platform temeli** (`feat/v13a-coklu-platform-temeli`,
   `docs/v13-coklu-platform`tan dallandı; push/PR yok). Kanal bağlı değilken
   davranış değişmez.

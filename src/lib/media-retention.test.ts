@@ -1,3 +1,4 @@
+import { verticalKey } from "@/lib/video-vertical";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/storage-r2", async (importOriginal) => {
@@ -84,7 +85,10 @@ describe("yayınlanan video — 2 gün sonra arşiv", () => {
     expect(after.videoKey).toBeNull();
     expect(after.frameKeys).toEqual([frames(post.id)[0]]);
     expect(after.publishStatus).toBe("published");
-    expect(deletedKeys()).toEqual([post.videoKey!, ...frames(post.id).slice(1)].sort());
+    // YouTube için 9:16'ya çevrilmiş kopya da (yoksa silme sessizce geçer).
+    expect(deletedKeys()).toEqual(
+      [post.videoKey!, verticalKey(post.videoKey!), ...frames(post.id).slice(1)].sort()
+    );
   });
 
   it("47 saatlik yayına dokunulmaz", async () => {

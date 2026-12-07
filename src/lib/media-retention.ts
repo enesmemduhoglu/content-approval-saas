@@ -1,6 +1,7 @@
 import { sendAlert } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { DELETABLE_OUTSIDE, deleteOutsideVideo } from "@/lib/client-scoped-db";
+import { verticalKey } from "@/lib/video-vertical";
 import { deleteOwnedObjects } from "@/lib/r2-cleanup";
 import { r2Configured } from "@/lib/storage-r2";
 import { OUTSIDE_TTL_MS, PUBLISHED_VIDEO_TTL_MS, fileReleaseAt } from "@/lib/retention-rules";
@@ -158,7 +159,8 @@ async function archivePublished(now: Date, stats: MediaRetentionStats): Promise<
       done += 1;
       const removed = await deleteOwnedObjects(
         row.clientId,
-        [row.videoKey!, ...row.frameKeys.slice(1)],
+        // YouTube için 9:16'ya çevrilmiş kopya da (yoksa silme sessizce geçer).
+        [row.videoKey!, verticalKey(row.videoKey!), ...row.frameKeys.slice(1)],
         "media-retention"
       );
       stats.archived += 1;

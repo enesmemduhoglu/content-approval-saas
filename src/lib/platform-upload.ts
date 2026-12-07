@@ -16,9 +16,11 @@ import {
   startUpload,
   uploadChunk,
   videoDescription,
+  videoTags,
   videoTitle,
   type UploadProgress,
 } from "@/lib/youtube";
+import { youtubeSourceKey } from "@/lib/video-vertical";
 
 /**
  * V13b (K37) — YouTube'a yükleme işçisi. Tick slotta videoyu seçip
@@ -45,6 +47,11 @@ import {
 
 /** Fonksiyon tavanı 300 sn; bu süreden sonra yeni parça başlamaz, iş devam mesajına kalır. */
 export const UPLOAD_DEADLINE_MS = 240_000;
+/**
+ * Dikey çevirmenin (ffmpeg) bitmesi gereken an, çağrı başından: kalan süre
+ * yükleme döngüsüne kalsın. Aşarsa kodlama kesilir, orijinal yüklenir.
+ */
+export const CONVERT_BUDGET_MS = 180_000;
 /** `uploading` bu kadar sessiz kaldıysa sahibi ölmüş sayılır (tavan + pay). */
 export const STALE_UPLOADING_MS = 6 * 60_000;
 /** `claimed` bu kadar bekliyorsa QStash mesajı kaybolmuş sayılır. */
@@ -137,7 +144,14 @@ async function runInner(id: string, startedAt: number, clock: () => number): Pro
       throw error;
     }
 
-    const head = await headObject(pub.post.videoKey);
+    // Kare / 4:5 video 9:16'ya çevrilmiş kopyasıyla gider (video-vertical.ts).
+    // Açık yükleme oturumu varken karar değişmez: oturum hangi dosyanın
+    // baytlarıyla açıldıysa onunla biter.
+    const source = await youtubeSourceKey(pub.post.videoKey, {
+      resume: pub.uploadUri !== null,
+      timeoutMs: Math.max(30_000, CONVERT_BUDGET_MS - (clock() - startedAt)),
+    });
+    const head = await headObject(source.key);
     if (!head || head.size <= 0) return failPermanent(pub, "Videonun dosyası bulunamadı");
     const size = head.size;
 
@@ -157,6 +171,7 @@ async function runInner(id: string, startedAt: number, clock: () => number): Pro
         accessToken,
         size,
         contentType: head.contentType?.startsWith("video/") ? head.contentType : "video/mp4",
+        tags: videoTags(pub.post.caption),
         title: videoTitle(pub.post.youtubeTitle, pub.post.caption),
         description: videoDescription(pub.post.caption),
       });
@@ -175,7 +190,7 @@ async function runInner(id: string, startedAt: number, clock: () => number): Pro
       }
       const start = progress.nextByte;
       const end = Math.min(start + UPLOAD_CHUNK_BYTES, size) - 1;
-      const bytes = await getObjectRange(pub.post.videoKey, start, end);
+      const bytes = await getObjectRange(source.key, start, end);
       progress = await uploadChunk({ uploadUri, accessToken, start, bytes, size });
       // Canlılık: `updatedAt` tazelenir ki süpürücü bu denemeyi ölü sanmasın.
       await db.postPublication.updateMany({ where: { id, status: "uploading" }, data: { error: null } });

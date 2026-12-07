@@ -34,10 +34,20 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       İlk adım elle ve uzun: Google (ayrı proje, OAuth doğrulaması, YouTube API
       denetimi + kota) ve TikTok (Content Posting API denetimi) başvuruları.
       V13a (#111) ve V13b (#112, YouTube) canlıda; Furkan'ın kanalı bağlı.
-      V13c (arşiv, #113) canlıda. 2026-12-07: her video her platforma
-      (K37 eki) `feat/v13-her-platforma`da. Google uygulaması test modunda:
-      videolar private, token 7 günde ölür — doğrulama ve YouTube API denetimi
-      başvurusu sırada. Sonra V13d TikTok.
+      V13c (arşiv, #113), her video her platforma (#114) ve arşiv sekmesi
+      hızı (#115) canlıda. İlk canlı YouTube yüklemesi 2026-12-07 21:59,
+      herkese açık çıktı. Google uygulaması 2026-12-07'den beri "In
+      production", DOĞRULAMASIZ: bağlarken "doğrulanmamış uygulama" uyarısı,
+      100 kullanıcı sınırı; token artık 7 günde ölmüyor (kanal yeniden
+      bağlandı). Açık dış işler:
+      - tam OAuth doğrulaması (uyarıyı kaldırır): Search Console'da alan adı,
+        logo, demo videosu ve `/gizlilik`e YouTube verisi + Limited Use
+        bölümü — sayfa şu an YouTube'dan hiç bahsetmiyor;
+      - YouTube API denetimi: kota (~6 yükleme/gün) ve denetimsiz projelerin
+        videolarını Google'ın sonradan gizliye kilitleme riski;
+      - TikTok geliştirici başvurusu, sonra V13d.
+      YouTube'a dikey çevirme (ffmpeg, beyaz bant) kodda; Vercel'de ilk
+      kare video yüklemesinde süre ve `.dikey.mp4` kopyası kontrol edilmeli.
       Bilinçli olarak bırakılanlar:
       - Kuyruk ekranındaki "Bugün" planı ve arşivin "~N günde biter" tahmini;
       - TikTok bağlama (V13d; kart "Yakında" gösteriyor);
