@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { IconUpload, IconVideo } from "@/components/portal/icons";
 import type { ArchiveCounts } from "@/lib/portal-archive";
 
@@ -25,8 +26,11 @@ export function ArchiveView({
   cards,
 }: {
   counts: ArchiveCounts;
-  /** Arşive kabaca kaç video daha sığar; okunamadıysa `null`. */
-  room: number | null;
+  /**
+   * Kalan yer cümlesi. Düğüm, sayı değil: sayfa onu `Suspense` içinde
+   * akıtıyor — R2'nin tamamını listelemek liste çizilmeden beklenmesin.
+   */
+  room: ReactNode;
   cards: ArchiveCard[];
 }) {
   return (
@@ -50,8 +54,7 @@ export function ArchiveView({
           <p className="p-set-sub">
             Arşive yüklediğin videoyu telefonundan silebilirsin: dosya, YouTube ve TikTok&apos;ta çıkana
             kadar burada durur.
-            {room !== null &&
-              (room > 0 ? ` Arşive yaklaşık ${room} video daha sığar.` : " Arşiv alanı şu an dolu.")}
+            {room}
           </p>
           <Link href="/portal/yukle?hedef=arsiv" className="p-btn p-btn--primary p-btn--block">
             <IconUpload size={18} />
@@ -71,7 +74,10 @@ export function ArchiveView({
           <ul className="p-list" aria-label="Arşivdeki videolar">
             {cards.map((card) => (
               <li key={card.id} className="p-hcard">
-                <Link href={`/portal/video/${card.id}`} className="p-hcard-link">
+                {/* Ön yükleme kapalı: her kart detay sayfasını ayrı bir sunucu
+                    çağrısıyla önceden istiyordu; 17 kartta 17 eşzamanlı fonksiyon
+                    sekmenin kendisiyle veritabanı için yarışıyordu (2026-12-07). */}
+                <Link href={`/portal/video/${card.id}`} className="p-hcard-link" prefetch={false}>
                   {card.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={card.coverUrl} alt="" className="p-hcover" loading="lazy" />
@@ -119,4 +125,10 @@ function ArchiveMeter({ label, done, total }: { label: string; done: number; tot
       </div>
     </div>
   );
+}
+
+/** Kalan yer cümlesi; depolama okunamadıysa boş. Başında boşluk: önceki cümleye eklenir. */
+export function archiveRoomText(room: number | null): string {
+  if (room === null) return "";
+  return room > 0 ? ` Arşive yaklaşık ${room} video daha sığar.` : " Arşiv alanı şu an dolu.";
 }

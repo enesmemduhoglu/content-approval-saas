@@ -120,7 +120,7 @@ export function OutsideList({ cards }: { cards: OutsideCard[] }) {
         <ul className="p-list" aria-label="Kuyruk dışı videolar">
           {visible.map((card) => (
             <li key={card.id} className="p-hcard p-hcard--tool">
-              <Link href={`/portal/video/${card.id}`} className="p-hcard-link">
+              <Link href={`/portal/video/${card.id}`} className="p-hcard-link" prefetch={false}>
                 {card.coverUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={card.coverUrl} alt="" className="p-hcover p-cover--dim" loading="lazy" />

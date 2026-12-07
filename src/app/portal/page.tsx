@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { getClientScopedDb, type PortalVideo } from "@/lib/client-scoped-db";
 import { toCard } from "@/lib/portal-media";
 import { requirePortalSession } from "@/lib/portal-page";
@@ -21,7 +21,8 @@ import { isAdEligible } from "@/lib/ads";
 import { adProjectionText, nextAdProjection } from "@/lib/portal-ads";
 import { isInstagramBlocked } from "@/lib/portal-instagram";
 import { calendarDaysUntil, deletionLabel } from "@/lib/retention-rules";
-import { ArchiveView } from "@/components/portal/archive-view";
+import { ArchiveView, archiveRoomText } from "@/components/portal/archive-view";
+import { QueueTabs } from "@/components/portal/queue-tabs";
 import { archiveCounts, archivePlatformState } from "@/lib/portal-archive";
 import { r2Configured } from "@/lib/storage-r2";
 import { archiveVideosLeft, averagePostBytes } from "@/lib/storage-usage";
@@ -143,28 +144,6 @@ function RunwayLine({ headline, sub, level }: RunwayRow) {
   );
 }
 
-/**
- * V13c — "Kuyruk | Arşiv" sekmeleri (kanvas "V13-Kuyruk"/"V13-Arsiv"). Sekme
- * URL'de (`?sekme=arsiv`): Yükle ekranının "Arşive git"i ve geri tuşu doğru
- * sekmeye dönsün. Bağlantı, sekme düğmesi değil — her biri ayrı sayfa çizimi.
- */
-function QueueTabs({ active }: { active: "queue" | "archive" }) {
-  return (
-    <nav className="p-seg" aria-label="Kuyruk ve arşiv">
-      <Link href="/portal" className="p-seg-tab" aria-current={active === "queue" ? "page" : undefined}>
-        Kuyruk
-      </Link>
-      <Link
-        href="/portal?sekme=arsiv"
-        className="p-seg-tab"
-        aria-current={active === "archive" ? "page" : undefined}
-      >
-        Arşiv
-      </Link>
-    </nav>
-  );
-}
-
 async function ArchiveTab({
   scoped,
   clientId,
@@ -176,15 +155,18 @@ async function ArchiveTab({
   timezone: string;
   now: Date;
 }) {
-  const [videos, usage] = await Promise.all([
-    scoped.archive.list(),
-    r2Configured() ? scoped.storage.usage().catch(() => null) : Promise.resolve(null),
-  ]);
+  const videos = await scoped.archive.list();
   const cards = await Promise.all(videos.map((v) => toCard(v, clientId)));
   return (
     <ArchiveView
       counts={archiveCounts(videos)}
-      room={usage ? archiveVideosLeft(usage.totalBytes, averagePostBytes(usage)) : null}
+      // Kalan yer R2'nin tamamını listeleyerek hesaplanıyor (yüzlerce nesne);
+      // sekme onu beklemeden çizilir, cümle hazır olunca akar.
+      room={
+        <Suspense fallback={null}>
+          <ArchiveRoom scoped={scoped} />
+        </Suspense>
+      }
       cards={cards.map((card) => ({
         id: card.id,
         title:
@@ -197,6 +179,12 @@ async function ArchiveTab({
       }))}
     />
   );
+}
+
+async function ArchiveRoom({ scoped }: { scoped: ReturnType<typeof getClientScopedDb> }) {
+  if (!r2Configured()) return null;
+  const usage = await scoped.storage.usage().catch(() => null);
+  return <>{archiveRoomText(usage ? archiveVideosLeft(usage.totalBytes, averagePostBytes(usage)) : null)}</>;
 }
 
 export default async function PortalQueuePage({
@@ -219,13 +207,14 @@ export default async function PortalQueuePage({
         title="Kuyruk"
         brand={{ name: client?.name ?? app.name, iconSrc: `${app.iconBase}/icon-192.png` }}
       >
-        <QueueTabs active="archive" />
-        <ArchiveTab
-          scoped={scoped}
-          clientId={session.clientId}
-          timezone={settings?.timezone ?? "Europe/Istanbul"}
-          now={now}
-        />
+        <QueueTabs active="archive">
+          <ArchiveTab
+            scoped={scoped}
+            clientId={session.clientId}
+            timezone={settings?.timezone ?? "Europe/Istanbul"}
+            now={now}
+          />
+        </QueueTabs>
       </PortalShell>
     );
   }
@@ -335,7 +324,7 @@ export default async function PortalQueuePage({
       title="Kuyruk"
       brand={{ name: client?.name ?? app.name, iconSrc: `${app.iconBase}/icon-192.png` }}
     >
-      <QueueTabs active="queue" />
+      <QueueTabs active="queue">
       {nextView}
       {adProjection && (
         <Link href="/portal/reklamlar" className="p-next-ad">
@@ -370,6 +359,7 @@ export default async function PortalQueuePage({
           "Video silindi" bildirimi (bileşenin durumu) yerinde kalır. Eskiden
           bölüm burada koşullu çiziliyordu ve bildirim bölümle birlikte gidiyordu. */}
       <OutsideList cards={outsideCards} />
+      </QueueTabs>
     </PortalShell>
   );
 }

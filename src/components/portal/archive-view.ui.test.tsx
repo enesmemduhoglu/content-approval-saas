@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 
-import { ArchiveView } from "./archive-view";
+import { ArchiveView, archiveRoomText } from "./archive-view";
 import { YoutubeTitleField } from "./youtube-title-field";
 
 afterEach(() => {
@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe("ArchiveView", () => {
   it("boş arşivde açıklama ve yükleme bağlantısı; sayaç yok", () => {
-    render(<ArchiveView counts={{ total: 0, youtube: 0, tiktok: 0 }} room={64} cards={[]} />);
+    render(<ArchiveView counts={{ total: 0, youtube: 0, tiktok: 0 }} room={archiveRoomText(64)} cards={[]} />);
     expect(screen.getByText(/eski videoları buraya yükle/)).toBeTruthy();
     expect(screen.queryByRole("meter")).toBeNull();
     expect(screen.getByRole("link", { name: /Arşive yükle/ }).getAttribute("href")).toBe("/portal/yukle?hedef=arsiv");
@@ -26,7 +26,7 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         counts={{ total: 3, youtube: 2, tiktok: 0 }}
-        room={null}
+        room={archiveRoomText(null)}
         cards={[
           { id: "a1", title: "Phrasal verbs", coverUrl: null, youtube: "5 ara", tiktok: "bekliyor" },
           { id: "a2", title: "Comparatives", coverUrl: null, youtube: "bekliyor", tiktok: "bekliyor" },
