@@ -8,6 +8,12 @@ import type { Metadata } from "next";
  * yayımlanmış uygulamaya teslim ediliyor. Meta inceleyicisi metni okuyacağı
  * için kısa bir İngilizce özet de var.
  *
+ * V13 — YouTube bölümü Google'ın OAuth doğrulaması ve YouTube API denetimi
+ * için: inceleyici hangi izinlerin neden alındığını, Google verisinin nasıl
+ * saklandığını, "Limited Use" taahhüdünü, YouTube Hizmet Şartları ve Google
+ * Gizlilik Politikası bağlantılarını ve iznin nereden geri alınacağını arıyor
+ * (YouTube API Hizmetleri Geliştirici Politikaları III.A).
+ *
  * Metin koda bağlı iddialar taşıyor (token şifreli, mesaj metni saklanmıyor,
  * gönderen kimliği yalnızca tekrar cevabı önlemek için). Bu davranışlardan biri
  * değişirse burası da güncellenmeli — eskimiş bir politika, olmayan bir
@@ -20,7 +26,13 @@ export const metadata: Metadata = {
 };
 
 const ILETISIM_EPOSTA = "enesmemduhoglu0@gmail.com";
-const GUNCELLEME_TARIHI = "4 Aralık 2026";
+const GUNCELLEME_TARIHI = "7 Aralık 2026";
+
+// Google'ın doğrulamada aradığı bağlantılar — metin içinde birebir bu adresler.
+const YOUTUBE_SARTLARI = "https://www.youtube.com/t/terms";
+const GOOGLE_GIZLILIK = "https://policies.google.com/privacy";
+const GOOGLE_IZINLER = "https://security.google.com/settings/security/permissions";
+const GOOGLE_VERI_POLITIKASI = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export default function GizlilikPage() {
   return (
@@ -32,7 +44,8 @@ export default function GizlilikPage() {
         Bu politika, <strong>İçerik Onay</strong> web uygulamasının ve ona bağlı{" "}
         <strong>furi</strong> Meta uygulamasının hangi verileri neden işlediğini anlatır.
         Uygulama, bir İngilizce öğretmeninin Instagram hesabı için içerik hazırlama, onaylama ve
-        yayınlama işini yürütür; aynı hesaba gelen mesajlara otomatik bir karşılama cevabı
+        yayınlama işini yürütür; aynı videoları öğretmenin bağladığı YouTube kanalına Shorts
+        olarak yükler ve Instagram hesabına gelen mesajlara otomatik bir karşılama cevabı
         gönderir.
       </p>
 
@@ -60,20 +73,58 @@ export default function GizlilikPage() {
         </li>
       </ul>
 
+      <h2>YouTube ve Google kullanıcı verileri</h2>
+      <p>
+        Müşteri, portaldan kendi YouTube kanalını bağlarsa uygulama{" "}
+        <strong>YouTube API Hizmetleri</strong>&apos;ni kullanır. Kanalı bağlayarak{" "}
+        <a href={YOUTUBE_SARTLARI}>YouTube Hizmet Şartları</a>&apos;nı kabul etmiş olursunuz; Google
+        verilerinizi <a href={GOOGLE_GIZLILIK}>Google Gizlilik Politikası</a>&apos;na göre işler.
+      </p>
+      <ul>
+        <li>
+          <strong>İstenen izinler:</strong> <code>youtube.upload</code> — yalnızca müşterinin
+          portala yüklediği videoları, seçtiği gün ve saatlerde onun kanalına yüklemek için;{" "}
+          <code>youtube.readonly</code> — yalnızca bağlanan kanalın adını ve kimliğini okuyup
+          portalda &quot;Bağlı · kanal adı&quot; olarak göstermek için. Kanaldaki başka videolar,
+          yorumlar, izlenme ya da abone verileri okunmaz.
+        </li>
+        <li>
+          <strong>Sakladıklarımız:</strong> Google&apos;ın verdiği yenileme token&apos;ı
+          (veritabanında AES-256-GCM ile şifreli), kanalın kimliği ve adı, yüklediğimiz her videonun
+          YouTube kimliği ve yükleme durumu. Kısa ömürlü erişim token&apos;ı saklanmaz; her yüklemede
+          yeniden alınır.
+        </li>
+        <li>
+          <strong>Kullanım sınırı:</strong> Google API&apos;lerinden alınan bilgilerin kullanımı ve
+          başka uygulamalara aktarılması,{" "}
+          <a href={GOOGLE_VERI_POLITIKASI}>Google API Hizmetleri Kullanıcı Verileri Politikası</a>
+          &apos;na, &quot;Limited Use&quot; (sınırlı kullanım) şartları dahil, uyar. Bu veriler
+          yalnızca yukarıdaki iki iş için kullanılır; satılmaz, reklam için kullanılmaz, insanlar
+          tarafından okunmaz ve yapay zekâ modellerinin eğitiminde kullanılmaz.
+        </li>
+        <li>
+          <strong>Erişimi geri alma:</strong> portalda <em>Ayarlar → Platformlar → Bağlantıyı
+          kes</em> token&apos;ı siler ve Google&apos;daki izni geri alır. İzni istediğiniz an{" "}
+          <a href={GOOGLE_IZINLER}>Google hesap izinleri</a> sayfasından da kaldırabilirsiniz.
+          Kanalın kimliği ve adı, hangi videonun nereye yüklendiğinin kaydı olarak kalır; silme
+          talebinizle (aşağıda) silinir.
+        </li>
+      </ul>
+
       <h2>Verileri kimlerle paylaşıyoruz</h2>
       <p>
         Verileri satmayız, reklam için kullanmayız. Hizmeti çalıştırmak için şu altyapı
         sağlayıcıları verileri bizim adımıza işler: Vercel (barındırma), Neon (veritabanı),
         Cloudflare R2 ve Vercel Blob (medya depolama), Resend (e-posta), Upstash (kuyruk ve hız
-        sınırı), Anthropic ve fal.ai (yüklenen videolar için açıklama metni önerisi) ve Meta
-        (Instagram&apos;a yayın ve mesajlaşma).
+        sınırı), Anthropic ve fal.ai (yüklenen videolar için açıklama metni önerisi), Meta
+        (Instagram&apos;a yayın ve mesajlaşma) ve Google (YouTube&apos;a yükleme).
       </p>
 
       <h2>Ne kadar süre saklıyoruz</h2>
       <p>
         Yayınlanan videoların dosyaları belirli bir süre sonra depolamadan otomatik silinir.
-        Otomatik cevap kayıtları özellik kullanıldığı sürece tutulur. Instagram bağlantısı
-        kaldırıldığında erişim token&apos;ı silinir.
+        Otomatik cevap kayıtları özellik kullanıldığı sürece tutulur. Instagram ya da YouTube
+        bağlantısı kaldırıldığında ilgili token silinir.
       </p>
 
       <h2>Verilerinizin silinmesi</h2>
@@ -81,7 +132,8 @@ export default function GizlilikPage() {
         Verilerinizin silinmesini istiyorsanız Instagram kullanıcı adınızla birlikte{" "}
         <a href={`mailto:${ILETISIM_EPOSTA}`}>{ILETISIM_EPOSTA}</a> adresine yazın; kayıtlarınızı
         30 gün içinde sileriz. Uygulamanın Instagram hesabınıza erişimini istediğiniz an
-        Instagram&apos;da <em>Ayarlar → Web siteleri ve uygulamalar</em> bölümünden
+        Instagram&apos;da <em>Ayarlar → Web siteleri ve uygulamalar</em> bölümünden, YouTube
+        kanalınıza erişimini <a href={GOOGLE_IZINLER}>Google hesap izinleri</a> sayfasından
         kaldırabilirsiniz.
       </p>
 
@@ -103,13 +155,32 @@ export default function GizlilikPage() {
           and the time we replied, so that each person receives the automatic reply once.{" "}
           <strong>We do not store message or comment text.</strong> We never sell data or use it
           for advertising. Infrastructure providers (Vercel, Neon, Cloudflare R2, Vercel Blob,
-          Resend, Upstash, Anthropic, fal.ai, Meta) process data on our behalf.
+          Resend, Upstash, Anthropic, fal.ai, Meta, Google) process data on our behalf.
+        </p>
+        <p>
+          <strong>YouTube and Google user data:</strong> if a client connects their YouTube channel,
+          the app uses the <strong>YouTube API Services</strong>. By connecting, you agree to the{" "}
+          <a href={YOUTUBE_SARTLARI}>YouTube Terms of Service</a>; Google processes your data under
+          the <a href={GOOGLE_GIZLILIK}>Google Privacy Policy</a>. We request{" "}
+          <code>youtube.upload</code> only to upload the videos the client submitted, at the days and
+          times they choose, to their own channel, and <code>youtube.readonly</code> only to read the
+          connected channel&apos;s name and ID to show which channel is connected. We store the
+          refresh token (encrypted with AES-256-GCM), the channel ID and name, and the YouTube ID and
+          status of each video we upload; access tokens are not stored. The app&apos;s use and
+          transfer of information received from Google APIs adheres to the{" "}
+          <a href={GOOGLE_VERI_POLITIKASI}>Google API Services User Data Policy</a>, including the
+          Limited Use requirements: this data is used only for the two purposes above, is never sold,
+          never used for advertising, never read by humans and never used to train AI models.
+          Disconnecting in the portal (<em>Settings → Platforms → Disconnect</em>) deletes the token
+          and revokes access at Google; you can also revoke access at any time on the{" "}
+          <a href={GOOGLE_IZINLER}>Google account permissions</a> page.
         </p>
         <p>
           <strong>Data deletion:</strong> email{" "}
           <a href={`mailto:${ILETISIM_EPOSTA}`}>{ILETISIM_EPOSTA}</a> with your Instagram username
           and we will delete your records within 30 days. You can also remove the app&apos;s access
-          at any time in Instagram under <em>Settings → Websites and apps</em>.
+          at any time in Instagram under <em>Settings → Websites and apps</em>, and to your YouTube
+          channel on the <a href={GOOGLE_IZINLER}>Google account permissions</a> page.
         </p>
       </section>
     </main>
