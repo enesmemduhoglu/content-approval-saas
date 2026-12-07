@@ -7,7 +7,38 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-06 (V13a commit edildi, push/PR bekliyor)
+- **Son güncelleme:** 2026-12-07 (V13b: YouTube kendi günlerini aldı; commit bekliyor)
+- **2026-12-06 V13b — YouTube** (`feat/v13b-youtube`, master'dan; push/PR yok).
+  Kod tamam. 2026-12-07 yerelde gerçek Google'la denendi: masaüstü tarayıcıdan
+  bağlama dönüşü çalıştı, işçi 18 MB'lık deneme videosunu 3 parçada Furkan'ın
+  kanalına yükledi (`published`, test modunda private). R2 yerelde olmadığı için
+  baytlar diskten okundu — R2'den akıtma canlıda ilk slotta görülecek.
+  - `youtube.ts`: OAuth (PKCE, offline), token yenileme, resumable yükleme,
+    hata sınıfları (auth/quota/permanent/session/transient), sırsız metinler.
+  - Bağlama: `POST /api/portal/channels/youtube/connect` → Google →
+    `GET /api/channels/youtube/callback` (oturumsuz da çalışır; kimlik tek
+    kullanımlık `OAuthState`ten) → `ClientChannel` (token `enc:v1:`).
+    `DELETE /api/portal/channels/youtube` keser. Bağlanınca ajansa e-posta.
+  - İşçi `POST /api/platform/upload/[id]` (300 sn): `claimed → uploading →
+    published`; `uploadUri` baytlardan önce yazılır, devam önce YouTube'a
+    sorar (mükerrer video yok); süre dolarsa kendine devam mesajı; `invalid_grant`
+    → kanal kopar + video havuza döner; kota → slot boş; kalıcı red → ajansa
+    bildirim. Süpürücü tick'te ve günlük cron'da.
+  - Tick: Instagram'dan sonra YouTube slotları, aynı müşteri kilidi, IG rezervi,
+    günlük kota (`YOUTUBE_DAILY_UPLOAD_LIMIT`, Pasifik günü). Uyandırma senkronu
+    YouTube saatlerini de kuruyor.
+  - Portal: Ayarlar › Platformlar kartı (`/api/portal/platforms`, ayrı uç —
+    eski PWA formu bu alanları bilmiyor), video detayında YouTube satırı ve
+    başlık. Caption üretimi `youtubeTitle` da yazıyor.
+  - 2026-12-07: YouTube kendi günlerini seçiyor (K37 eki; kanvas
+    `V13-Platformlar`). Göç `20261207120000_platform_gunleri`:
+    `PlatformSchedule.days` (yalnız ekleme). Aç/kapa anahtarı kalktı; boş gün
+    ya da saat = kapalı, `enabled` artık bu ikisinden türetilip yazılıyor.
+  - Testler 1940; `tsc`, `build` temiz.
+  - Google Cloud projesi (`portal-youtube`, test modu) + OAuth istemcisi ve
+    Vercel `YOUTUBE_CLIENT_ID/SECRET` (Production + Preview) 2026-12-07'de
+    kuruldu; merge sonrası deploy'la devreye girer. Test modunda yüklenen videolar private
+    kalır, refresh token 7 günde ölür. Kalan deneme: iPhone PWA'dan bağlama dönüşü.
 - **2026-12-06 V13a — çok platform temeli** (`feat/v13a-coklu-platform-temeli`,
   `docs/v13-coklu-platform`tan dallandı; push/PR yok). Kanal bağlı değilken
   davranış değişmez.

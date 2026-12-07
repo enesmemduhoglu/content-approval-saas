@@ -18,13 +18,19 @@ import { retentionDue, runMediaRetention, type MediaRetentionStats } from "@/lib
 import { reportCrash } from "@/lib/db-health";
 import { followUpDecision, parseWakeKind, scheduleFollowUp } from "@/lib/queue-wake";
 import { SLOT_LOOKBACK_MS, SLOT_WINDOW_MS, dueSlots } from "@/lib/queue";
-import { pickForPlatform } from "@/lib/platform-pick";
+import { MAX_PUBLICATION_ATTEMPTS, instagramReserve, pickForPlatform } from "@/lib/platform-pick";
+import { activePlatformSchedules, youtubeQuotaWindow, type ActiveSchedule } from "@/lib/platform-schedule";
+import { sweepPlatformUploads } from "@/lib/platform-upload";
+import { enqueuePlatformUpload } from "@/lib/qstash";
+import { youtubeDailyLimit } from "@/lib/youtube";
 import {
   advanceAdCounter,
   attachPostToSlotRun,
   autoApprovePost,
   claimAdForSlot,
   claimPostForSlot,
+  claimPublication,
+  countPlatformUploads,
   claimSlotRun,
   closeOrphanSlotRuns,
   countPublishedVideosSince,
@@ -102,6 +108,8 @@ type Stats = {
   /** V12 — reklam saatinde yayınlanan / yayınlanamayan reklam görselleri. */
   adPublished: number;
   adFailed: number;
+  /** V13b — YouTube/TikTok slotunda seçilip yükleme işçisine bırakılan videolar. */
+  platformQueued: number;
 };
 
 export async function POST(request: Request) {
@@ -139,6 +147,7 @@ async function handle(request: Request) {
     recovered: 0,
     adPublished: 0,
     adFailed: 0,
+    platformQueued: 0,
   };
   // Bu tick'te yayını başlatılan postlar: az önce 30 sn yoklandılar, aynı turda
   // tekrar yoklamak yalnızca bütçe yer.
@@ -171,6 +180,8 @@ async function handle(request: Request) {
     try {
       stats.recovered += await recoverInterruptedPublishes(new Date());
       stats.recovered += await closeOrphanSlotRuns(new Date());
+      // V13b: kaybolan yükleme mesajları ve ölen denemeler (kendi içinde throw etmez).
+      stats.recovered += await sweepPlatformUploads(new Date());
     } catch (error) {
       console.error("[queue:tick] yarıda kalan yayınlar kurtarılamadı:", error);
     }
@@ -281,10 +292,127 @@ async function processClient(
     await runSlot(settings, slot.slotAt, now, stats, touched);
   }
 
+  // V13b — YouTube/TikTok slotları Instagram'dan SONRA: aynı ana düşerlerse
+  // Instagram önce seçer, ötekiler "bugün Instagram'a gitti" kaydını görür.
+  for (const schedule of activePlatformSchedules(settings.client)) {
+    await processPlatformSlots(settings, schedule, now, stats, elapsed);
+  }
+
   // Video slotlarından SONRA: aynı tick'te ikisi de vadeliyse video önce
   // yayınlanır ve reklam sayacı onu da sayar. Reklam ek paylaşım — kendi
   // try'ı yok, müşteri başına sarmalayıcı yeterli; video zaten bitti.
   await processAdSlot(settings, now, stats, touched, elapsed);
+}
+
+/**
+ * V13b — bir platformun (YouTube) vadesi gelen slotları. Yükleme BURADA
+ * yapılmaz: video seçilir, `PostPublication(claimed)` yazılır ve işçi
+ * (`/api/platform/upload/[id]`, 300 sn) QStash ile tetiklenir — tick'in 60
+ * sn bütçesi bir yüklemeye yetmez. Seçim Instagram'la aynı müşteri kilidi
+ * altında (`withClientPickLock`): aynı gün aynı video iki platforma gitmesin.
+ */
+async function processPlatformSlots(
+  settings: QueueClient,
+  schedule: ActiveSchedule,
+  now: Date,
+  stats: Stats,
+  elapsed: () => number
+): Promise<void> {
+  const { client } = settings;
+  const { platform } = schedule;
+  const since = new Date(now.getTime() - SLOT_LOOKBACK_MS - SLOT_WINDOW_MS);
+  const runs = await recentSlotRunTimes(client.id, since, "video", platform);
+  // Bağlanmadan önceki slotlar için "kaçırıldı" satırı yazılmasın.
+  const createdAt = schedule.connectedAt ?? settings.createdAt;
+  const due = dueSlots(
+    { slots: schedule.slots, timezone: settings.timezone, days: schedule.days, createdAt },
+    now,
+    runs
+  );
+
+  for (const slot of due) {
+    if (elapsed() > TIME_BUDGET_MS) {
+      stats.deferred += 1;
+      continue;
+    }
+    if (settings.paused) {
+      if (await claimSlotRun(client.id, slot.slotAt, { outcome: "paused", platform })) stats.paused += 1;
+      continue;
+    }
+    if (slot.action === "skip") {
+      const claimed = await claimSlotRun(client.id, slot.slotAt, {
+        outcome: "skipped",
+        detail: "Slot penceresi kaçırıldı (1 saatten geç görüldü)",
+        platform,
+      });
+      if (claimed) stats.skipped += 1;
+      continue;
+    }
+    if (!(await claimSlotRun(client.id, slot.slotAt, { platform }))) {
+      stats.lost += 1;
+      continue;
+    }
+
+    if (platform === "youtube") {
+      const window = youtubeQuotaWindow(now);
+      if ((await countPlatformUploads("youtube", window.from, window.to)) >= youtubeDailyLimit()) {
+        await finishSlotRun(
+          client.id,
+          slot.slotAt,
+          { outcome: "empty", detail: "YouTube günlük sınırı doldu — video harcanmadı" },
+          "video",
+          platform
+        );
+        stats.empty += 1;
+        continue;
+      }
+    }
+
+    const igActive =
+      !settings.paused &&
+      isPublishTarget(client) &&
+      !isInstagramTokenExpired(client.instagramTokenExpiry);
+    const reserve = instagramReserve(settings, slot.slotAt, igActive);
+
+    const picked = await withClientPickLock(client.id, async (tx) => {
+      const exclude = new Set<string>();
+      for (let attempt = 0; attempt < PICK_ATTEMPTS; attempt += 1) {
+        const candidates = (await loadPickCandidates(client.id, tx)).filter((p) => !exclude.has(p.id));
+        const result = pickForPlatform(platform, candidates, {
+          slotAt: slot.slotAt,
+          timezone: settings.timezone,
+          reserve,
+        });
+        if (!result) return null;
+        const publicationId = await claimPublication(tx, {
+          postId: result.post.id,
+          clientId: client.id,
+          platform,
+          slotAt: slot.slotAt,
+          maxAttempts: MAX_PUBLICATION_ATTEMPTS,
+        });
+        if (publicationId) return { postId: result.post.id, publicationId };
+        exclude.add(result.post.id);
+      }
+      return null;
+    });
+
+    if (!picked) {
+      await finishSlotRun(
+        client.id,
+        slot.slotAt,
+        { outcome: "empty", detail: "Uygun video yok" },
+        "video",
+        platform
+      );
+      stats.empty += 1;
+      continue;
+    }
+    await attachPostToSlotRun(client.id, slot.slotAt, picked.postId, "video", platform);
+    // Atılamazsa satır `claimed` kalır; süpürücü 2 dk sonra yeniden atar.
+    await enqueuePlatformUpload(picked.publicationId);
+    stats.platformQueued += 1;
+  }
 }
 
 /**

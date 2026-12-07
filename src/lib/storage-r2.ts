@@ -236,6 +236,20 @@ export async function getObjectBytes(key: string): Promise<Uint8Array | null> {
   }
 }
 
+/**
+ * V13b — büyük nesnenin bir dilimi (`start`–`end` dahil). YouTube'a yükleme
+ * videoyu parça parça okuyup gönderiyor: bellek bir parçayla (8 MiB) sınırlı
+ * kalsın, tamamı (`getObjectBytes`) fonksiyona hiç alınmasın.
+ */
+export async function getObjectRange(key: string, start: number, end: number): Promise<Uint8Array> {
+  const { client, bucket } = r2();
+  const out = await client.send(
+    new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=${start}-${end}` })
+  );
+  if (!out.Body) throw new Error("R2 dilimi boş döndü");
+  return out.Body.transformToByteArray();
+}
+
 /** Best-effort; silinemeyen nesne akışı düşürmez (post silme yolundaki Blob deseni). */
 export async function deleteObject(key: string): Promise<boolean> {
   try {

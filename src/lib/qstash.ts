@@ -109,3 +109,36 @@ export async function enqueueCaption(
     return { queued: false, reason: "QStash isteği başarısız" };
   }
 }
+
+/**
+ * V13b — YouTube/TikTok yükleme işçisini (`/api/platform/upload/[id]`)
+ * kuyruğa atar. Tick bunu yalnızca bırakır; yükleme dakikalar sürebildiği
+ * için kendi 300 sn'lik fonksiyonunda koşar (tick'in 60 sn varsayımları
+ * değişmesin). Asla throw etmez: atılamazsa satır `claimed` kalır ve
+ * süpürücü (`platform-upload.ts > sweepPlatformUploads`) yeniden atar.
+ *
+ * `dedupeKey` süpürücü içindir: aynı satırı iki tick aynı pencerede tekrar
+ * atmasın. İşçinin kendi devamı (süre doldu, kaldığı yerden) anahtar vermez.
+ */
+export async function enqueuePlatformUpload(
+  publicationId: string,
+  opts: { dedupeKey?: string } = {}
+): Promise<EnqueueResult> {
+  const client = qstashClient();
+  const base = appUrl();
+  if (!client || !base) {
+    return { queued: false, reason: "QSTASH_TOKEN ya da APP_URL tanımlı değil" };
+  }
+  try {
+    const res = await client.publishJSON({
+      url: `${base}/api/platform/upload/${encodeURIComponent(publicationId)}`,
+      body: { publicationId },
+      retries: 3,
+      ...(opts.dedupeKey ? { deduplicationId: opts.dedupeKey } : {}),
+    });
+    return { queued: true, messageId: res.messageId };
+  } catch (error) {
+    console.error("[qstash] yükleme kuyruğa atılamadı", (error as Error).message);
+    return { queued: false, reason: "QStash isteği başarısız" };
+  }
+}

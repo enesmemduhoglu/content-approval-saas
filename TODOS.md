@@ -33,8 +33,16 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       [`V13-coklu-platform.md`](docs/video-kuyrugu/V13-coklu-platform.md), kod yok.
       İlk adım elle ve uzun: Google (ayrı proje, OAuth doğrulaması, YouTube API
       denetimi + kota) ve TikTok (Content Posting API denetimi) başvuruları.
-      V13a (temel: göç, seçici, saklama kuralı) `feat/v13a-coklu-platform-temeli`
-      branch'inde commit edildi, push/PR bekliyor. Sonra V13b YouTube → V13c arşiv → V13d TikTok.
+      V13a canlıda (#111). V13b (YouTube) `feat/v13b-youtube` branch'inde;
+      Google projesi ve Vercel env'i hazır, yerelde gerçek kanala yükleme
+      denendi (2026-12-07). Kalan deneme: iPhone PWA'dan bağlama dönüşü. Google
+      uygulaması test modunda: videolar private, token 7 günde ölür — doğrulama
+      ve YouTube API denetimi başvurusu sırada. Sonra V13c arşiv → V13d TikTok.
+      V13b'de bilinçli olarak bırakılanlar:
+      - YouTube başlığını portalda DÜZENLEME (şimdilik yalnızca gösteriliyor; caption
+        üretimi yazıyor, yükleme yoksa caption'ın ilk satırından türetiyor);
+      - "Kuyruk" ekranındaki "Bugün" planı ve Geçmiş platform rozetleri (V13c);
+      - TikTok bağlama (V13d; kart "Yakında" gösteriyor).
       Bilinçli olarak V13a dışında bırakılanlar:
       - portalın "videon N gün sonra silinir" sayacı (`videoArchivesAt`) hâlâ
         yalnız Instagram'a bakıyor: kanalsız müşteride doğru, V13c'de platformlu olur;

@@ -10,6 +10,7 @@ import {
   resumePublish,
 } from "@/lib/publish-post";
 import { closeOrphanSlotRuns } from "@/lib/queue-db";
+import { sweepPlatformUploads } from "@/lib/platform-upload";
 
 /**
  * Zamanlanmış yayın (F8): `publishAt` zamanı gelmiş, onaylanmış ama henüz
@@ -122,6 +123,8 @@ export async function GET(request: Request) {
     try {
       recovered += await recoverInterruptedPublishes(now);
       recovered += await closeOrphanSlotRuns(now);
+      // V13b: YouTube/TikTok yüklemelerinin emniyet ağı da burada (throw etmez).
+      recovered += await sweepPlatformUploads(now);
     } catch (error) {
       console.error("[cron:publish-scheduled] yarıda kalan yayınlar kurtarılamadı:", error);
     }

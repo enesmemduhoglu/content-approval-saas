@@ -12,6 +12,8 @@ import { explainPublishError } from "@/lib/portal-publish-error";
 import { isInstagramBlocked } from "@/lib/portal-instagram";
 import { IconChevronLeft, IconClock, IconExternal, IconHourglass } from "@/components/portal/icons";
 import { calendarDaysUntil, deletionLabel, videoStaysLabel } from "@/lib/retention-rules";
+import { publicationLabel } from "@/lib/portal-format";
+import { youtubeVideoUrl } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
 
@@ -159,6 +161,38 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
           </a>
         )}
 
+        {/* V13b — YouTube/TikTok satırları (V7 kanvası "V13-VideoDetay"). */}
+        {detail.publications.length > 0 && (
+          <section className="p-set" aria-labelledby="video-platformlar">
+            <h2 className="p-kicker p-kicker--accent" id="video-platformlar">
+              PLATFORMLAR
+            </h2>
+            <div className="p-set-card">
+              {detail.publications.map((pub) => (
+                <div key={pub.platform} className="p-set-row">
+                  <span className="p-set-title">{pub.platform === "youtube" ? "YouTube" : "TikTok"}</span>
+                  {pub.platform === "youtube" && pub.status === "published" && pub.externalId ? (
+                    <a
+                      href={youtubeVideoUrl(pub.externalId)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-ig-link"
+                    >
+                      {publicationLabel(pub.status, pub.publishedAt)}
+                      <IconExternal size={16} />
+                    </a>
+                  ) : (
+                    <span className="p-set-sub">{publicationLabel(pub.status, pub.publishedAt)}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+            {detail.youtubeTitle && (
+              <p className="p-set-sub">YouTube başlığı: {detail.youtubeTitle}</p>
+            )}
+          </section>
+        )}
+
         <VideoActions
           id={detail.id}
           caption={detail.caption}
@@ -175,6 +209,8 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
           canDelete={
             !inQueue &&
             detail.status !== "draft" &&
+            // V13b: YouTube/TikTok'a gitmiş video silinmez (sunucu da reddeder).
+            detail.publications.length === 0 &&
             (detail.publishStatus === "idle" || detail.publishStatus === "failed")
           }
         />

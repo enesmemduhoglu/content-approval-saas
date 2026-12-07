@@ -194,7 +194,14 @@ export async function runCaption(
       // ve o çağrı çoktan bitirdiyse onun sonucunu ezmeyelim.
       const written = await db.post.updateMany({
         where: { id: postId, captionStatus: "generating" },
-        data: { captionStatus: "ready", caption: checked.caption, captionError: null },
+        data: {
+          captionStatus: "ready",
+          caption: checked.caption,
+          captionError: null,
+          // V13b: yeniden üretimde başlık da yenilenir; model vermediyse eskisi
+          // durmasın (yeni caption'la uyumsuz kalırdı), yüklemede türetilir.
+          youtubeTitle: checked.draft.youtubeBaslik,
+        },
       });
       // Yazım bu çağrıda olmadıysa post o arada silinmiş olabilir. (K33 öncesi
       // burada "onayına hazır" bildirimi vardı; portalda onay yok.)

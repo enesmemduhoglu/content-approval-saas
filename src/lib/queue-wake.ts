@@ -1,5 +1,6 @@
 import { sendAlert } from "@/lib/alerts";
 import { appUrl, qstashClient } from "@/lib/qstash";
+import { activePlatformSchedules } from "@/lib/platform-schedule";
 import { slotInstants, type QueueSettings } from "@/lib/queue";
 import {
   claimWake,
@@ -183,10 +184,17 @@ export async function syncQueueWakes(now: Date = new Date()): Promise<WakeSyncRe
   try {
     const [schedules, adCounts] = await Promise.all([findQueueSchedules(), eligibleAdCounts()]);
     const desired = desiredWakeTimes(
-      schedules.map((schedule) => ({
-        ...schedule,
-        adSlot: adWakeSlot(schedule, adCounts.get(schedule.clientId) ?? 0),
-      })),
+      schedules.flatMap((schedule) => [
+        { ...schedule, adSlot: adWakeSlot(schedule, adCounts.get(schedule.clientId) ?? 0) },
+        // V13b: çalışan YouTube/TikTok takvimleri kendi günleriyle ayrı girdi
+        // (2026-12-07'den beri Instagram'ın günlerini paylaşmıyorlar). Saat
+        // dilimi müşterinin; ortak anlar aynı uyandırmayı paylaşır.
+        ...activePlatformSchedules(schedule.client).map((active) => ({
+          timezone: schedule.timezone,
+          days: active.days,
+          slots: active.slots,
+        })),
+      ]),
       now
     );
     const desiredMs = new Set(desired.map((at) => at.getTime()));

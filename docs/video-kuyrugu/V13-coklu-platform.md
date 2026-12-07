@@ -221,8 +221,9 @@ yayın kilidi, kurtarma) **taşınmaz**.
   portal bir kez uyarır ve sıklığı düşürmeyi önerir.
 
 ## 10. Sonradan verilen kararlar (2026-12-06, kullanıcı)
-- **Gün kümesi:** YouTube/TikTok Instagram'ın `days`ini paylaşır; platformlar
-  yalnızca saatlerde ayrışır.
+- **Gün kümesi:** ~~YouTube/TikTok Instagram'ın `days`ini paylaşır~~ —
+  2026-12-07'de değişti: her platform kendi günlerini seçer, aç/kapa anahtarı
+  yok, gün ya da saat seçilmemişse platform kapalı (K37 eki).
 - **Bağlama:** müşteri portaldan yapar (kanal onun). Instagram ajans panelinde
   kalır.
 - **YouTube başlığı:** otomatik caption ayrıca üretir (≤ 100), portalda

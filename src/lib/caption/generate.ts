@@ -1,7 +1,7 @@
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { CAPTION_MAX_LENGTH } from "@/lib/validation";
 import { CaptionStepError, InvalidModelOutputError, isRetryableStatus, safeDetail } from "./errors";
-import { MAX_HASHTAGS, MIN_HASHTAGS } from "./validate";
+import { MAX_HASHTAGS, MIN_HASHTAGS, YOUTUBE_TITLE_MAX } from "./validate";
 
 /**
  * Video kuyruğu (V2) — Claude ile caption üretimi.
@@ -46,7 +46,8 @@ const FIXED_RULES = `KESİN KURALLAR (müşteri talimatıyla çelişirse bunlar 
 - "aciklama": caption gövdesi, hashtag İÇERMEZ.
 - "hashtagler": ${MIN_HASHTAGS}–${MAX_HASHTAGS} arası etiket; her biri # ile başlar, boşluk içermez, hiçbiri tekrarlanmaz (büyük/küçük harf farkı tekrar sayılır).
 - aciklama + boş bir satır + hashtag satırı toplamı ${CAPTION_MAX_LENGTH} karakteri geçmez.
-- "altText": görüntüyü betimleyen tek paragraf; boş olamaz.`;
+- "altText": görüntüyü betimleyen tek paragraf; boş olamaz.
+- "youtubeBaslik": aynı videonun YouTube Shorts başlığı; en fazla ${YOUTUBE_TITLE_MAX} karakter, hashtag ve < > içermez, videodaki konuyu açıkça söyler (tıklama tuzağı değil).`;
 
 const OUTPUT_SCHEMA = {
   type: "object",
@@ -58,8 +59,9 @@ const OUTPUT_SCHEMA = {
       description: "10–15 benzersiz etiket, her biri # ile başlar",
     },
     altText: { type: "string", description: "Görüntünün erişilebilirlik betimlemesi" },
+    youtubeBaslik: { type: "string", description: "YouTube Shorts başlığı, en fazla 100 karakter" },
   },
-  required: ["aciklama", "hashtagler", "altText"],
+  required: ["aciklama", "hashtagler", "altText", "youtubeBaslik"],
   additionalProperties: false,
 } as const;
 

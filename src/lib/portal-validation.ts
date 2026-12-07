@@ -130,6 +130,83 @@ export function validatePublishSettings(
   };
 }
 
+// ─── V13b — YouTube/TikTok saatleri ─────────────────────────────────────────
+
+/**
+ * Aynı platformun iki slotu arasında en az bu kadar: YouTube'a bir yükleme
+ * birkaç dakika sürüyor; daha sık slot, öncekinin bitmesini beklemeden yeni
+ * seçim yapıp aynı gün kuralını zorlardı.
+ */
+export const MIN_PLATFORM_SLOT_GAP_MIN = 30;
+
+export type PlatformScheduleInput = {
+  platform: "youtube" | "tiktok";
+  /** ISO hafta günleri, sıralı. Boş = bu platform kapalı. */
+  days: number[];
+  slots: string[];
+};
+
+const toMinutes = (slot: string) => Number(slot.slice(0, 2)) * 60 + Number(slot.slice(3, 5));
+
+export function validatePlatformSchedule(
+  body: unknown,
+  limits: { youtube: number; tiktok: number }
+): { ok: true; value: PlatformScheduleInput } | ({ ok: false } & FieldError) {
+  const input = (body ?? {}) as Record<string, unknown>;
+  const platform = input.platform;
+  if (platform !== "youtube" && platform !== "tiktok") {
+    return { ok: false, field: "platform", error: "Bilinmeyen platform" };
+  }
+  // Instagram formunun aksine gün alanı ZORUNLU ve boş olabilir: aç/kapa
+  // anahtarı kalktı (2026-12-07), "gün seçmemek" kapatmanın kendisi. Alanı
+  // hiç göndermeyen istemci yok — kart bu sürümle birlikte doğdu.
+  const rawDays = input.days;
+  if (
+    !Array.isArray(rawDays) ||
+    !rawDays.every((d) => typeof d === "number" && Number.isInteger(d) && d >= 1 && d <= 7)
+  ) {
+    return { ok: false, field: "days", error: "Geçersiz gün (1 = Pazartesi … 7 = Pazar olmalı)" };
+  }
+  if (new Set(rawDays).size !== rawDays.length) {
+    return { ok: false, field: "days", error: "Aynı gün iki kez seçilemez" };
+  }
+  const days = [...(rawDays as number[])].sort((a, b) => a - b);
+  const max = limits[platform];
+  const { slots } = input;
+  if (!Array.isArray(slots) || slots.length > max) {
+    return {
+      ok: false,
+      field: "slots",
+      error:
+        platform === "youtube"
+          ? `Günde en fazla ${max} saat (YouTube'un günlük yükleme sınırı)`
+          : `En fazla ${max} saat seçilebilir`,
+    };
+  }
+  for (const slot of slots) {
+    if (typeof slot !== "string" || !SLOT_RE.test(slot)) {
+      return { ok: false, field: "slots", error: `Geçersiz saat: ${String(slot)} (SS:DD olmalı)` };
+    }
+  }
+  if (new Set(slots).size !== slots.length) {
+    return { ok: false, field: "slots", error: "Aynı saat iki kez seçilemez" };
+  }
+  const sorted = [...(slots as string[])].sort();
+  // Gece yarısını aşan aralık da sayılır: 23:50 ile 00:10 arası 20 dakika.
+  for (let i = 0; i < sorted.length && sorted.length > 1; i += 1) {
+    const a = toMinutes(sorted[i]);
+    const b = i + 1 < sorted.length ? toMinutes(sorted[i + 1]) : toMinutes(sorted[0]) + 24 * 60;
+    if (b - a < MIN_PLATFORM_SLOT_GAP_MIN) {
+      return {
+        ok: false,
+        field: "slots",
+        error: `İki saat arasında en az ${MIN_PLATFORM_SLOT_GAP_MIN} dakika olmalı`,
+      };
+    }
+  }
+  return { ok: true, value: { platform, days, slots: sorted } };
+}
+
 // ─── Yükleme ────────────────────────────────────────────────────────────────
 
 /**
