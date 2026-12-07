@@ -34,8 +34,11 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
   - Kanvastaki Kuyruk "Bugün" planı ve "~N günde biter" tahmini bilinçli
     olarak yok (kalabalık; tahmin TikTok yokken yanıltıcı).
 - **V13b — YouTube canlıda** (#112, 2026-12-07). Furkan'ın kanalı prod
-  portalda iPhone PWA'dan bağlandı (PWA dönüşü çalıştı). Google uygulaması
-  test modunda: videolar private, token 7 günde ölür.
+  portalda iPhone PWA'dan bağlandı (PWA dönüşü çalıştı). İlk canlı yükleme
+  21:59'da, herkese açık. Google uygulaması "In production" (doğrulamasız;
+  bağlarken uyarı, 100 kullanıcı sınırı), kanal sonra yeniden bağlandı —
+  token 7 günde ölmüyor. Test modunda "videolar private kalır" beklentisi
+  yanlış çıktı: kilit uygulanmadı (Google sonradan uygulayabilir).
 - **2026-12-06 V13a — çok platform temeli** (`feat/v13a-coklu-platform-temeli`,
   `docs/v13-coklu-platform`tan dallandı; push/PR yok). Kanal bağlı değilken
   davranış değişmez.

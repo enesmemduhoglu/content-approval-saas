@@ -279,7 +279,10 @@ yayın kilidi, kurtarma) **taşınmaz**.
    - TikTok geliştirici uygulaması + Content Posting API + denetim (kullanım
      şartları sayfası da gerekebilir).
    - Beklerken YouTube'u Testing modunda kendi kanalında dene (refresh
-     token 7 günde ölür).
+     token 7 günde ölür). 2026-12-07: doğrulama beklenmeden "In production"a
+     alındı — doğrulamasız uygulama 100 kullanıcıya kadar çalışıyor, token
+     ölmüyor; bedeli bağlarken "doğrulanmamış uygulama" uyarısı. Test modunda
+     yüklenen video da herkese açık çıktı.
 1. **V13a:** veri modeli + `pickForPlatform` + saklama kuralı + Instagram'ın
    seçiminin yeni kurala geçmesi. Başka platform bağlı değilken davranış
    bugünküyle aynı.
