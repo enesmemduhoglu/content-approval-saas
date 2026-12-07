@@ -99,8 +99,18 @@ type UploadTarget =
 type Prepared = {
   file: File;
   key: string;
+  /**
+   * Kareler YALNIZCA dosyanın yükleme sırası gelince çıkarılır
+   * (`ensureFrames`) ve yüklenince bırakılır. Eskiden seçimdeki bütün
+   * videoların kareleri en başta çıkarılıp yükleme bitene kadar bellekte
+   * tutuluyordu: 40 videoda yüzlerce JPEG, iPhone'da ana ekran uygulaması
+   * belleği aşıp sessizce yeniden açılıyordu (2026-12-07; 17–21 video geçti,
+   * 40'ta ve sonrasında 10'da hiçbir yükleme isteği gelmedi).
+   */
   frames: Blob[];
   frameError?: FrameErrorCode;
+  /** Kare çıkarma denendi mi (sonucu ne olursa olsun). */
+  extracted: boolean;
   resume: ResumeRecord | null;
 };
 
@@ -443,7 +453,23 @@ export function useVideoUpload(
    * yüklenen videonun hiç yoktu — çıkarma seçimden bir süre sonra tutuyor
    * gibi. Bu noktada seçici çoktan kapanmış ve sayfa oturmuş olur.
    */
+  /** Kareleri ilk kez çıkarır (yükleme sırası gelince); küçük resim ve not burada. */
+  async function ensureFrames(p: Prepared): Promise<void> {
+    if (p.extracted) return;
+    patch(p.key, { status: "Kareler çıkarılıyor…" });
+    const { frames, error } = await extractFrames(p.file);
+    p.frames = frames;
+    p.frameError = error;
+    p.extracted = true;
+    patch(p.key, {
+      status: undefined,
+      note: frames.length === 0 ? NO_FRAMES_NOTE : undefined,
+      thumb: frames[0] ? await toDataUrl(frames[0]) : undefined,
+    });
+  }
+
   async function retryExtraction(p: Prepared): Promise<void> {
+    await ensureFrames(p);
     if (p.frames.length > 0 || !isRetryableFrameError(p.frameError)) return;
     patch(p.key, { status: "Kareler yeniden deneniyor…" });
     const again = await extractFrames(p.file);
@@ -528,6 +554,10 @@ export function useVideoUpload(
       patch(p.key, { phase: "bitti", status: undefined });
     } catch (err) {
       patch(p.key, { phase: "hata", status: undefined, error: (err as Error).message });
+    } finally {
+      // Yüklenen (ya da düşen) dosyanın kareleri bırakılır: bellekte aynı anda
+      // tek videonunkiler dursun. Küçük resim kartta kalır (veri URL'i, küçük).
+      p.frames = [];
     }
   }
 
@@ -576,7 +606,8 @@ export function useVideoUpload(
     setRunning(true);
     setError(null);
     try {
-      // 1) Ölç + kare çıkar (sırayla — her biri belleğe bir video açıyor).
+      // 1) Yalnızca ölç (süre, yön) — kareler yükleme sırası gelince
+      //    (`ensureFrames`); hepsini burada çıkarmak 40 videoda belleği taşırıyordu.
       const prepared: Prepared[] = [];
       for (const { file, key } of picked) {
         const invalid = fileProblem(file);
@@ -585,10 +616,8 @@ export function useVideoUpload(
           continue;
         }
         patch(key, { phase: "hazırlanıyor" });
-        // Süre/yön uymuyorsa kareler hiç çıkarılmaz (bkz. `stopIf`).
-        const { probe, frames, error: frameError } = await extractFrames(file, {
-          stopIf: (measured) => probeError(measured) !== null,
-        });
+        // `stopIf` hep doğru: ölçüm alınır alınmaz döner, kare çözülmez.
+        const { probe } = await extractFrames(file, { stopIf: () => true });
         const problem = probeError(probe);
         if (problem) {
           patch(key, { phase: "hata", error: problem });
@@ -609,11 +638,9 @@ export function useVideoUpload(
             : null;
         patch(key, {
           phase: "bekliyor",
-          note: frames.length === 0 ? NO_FRAMES_NOTE : undefined,
           status: resumeRecord ? "Yarım kalan yükleme bulundu, kaldığı yerden devam edecek" : undefined,
-          thumb: frames[0] ? await toDataUrl(frames[0]) : undefined,
         });
-        prepared.push({ file, key, frames, frameError, resume: resumeRecord });
+        prepared.push({ file, key, frames: [], extracted: false, resume: resumeRecord });
       }
       if (prepared.length === 0) return;
 

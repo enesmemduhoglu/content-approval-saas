@@ -16,7 +16,7 @@ import { duplicatePlace, duplicateSentence, skippedText } from "@/lib/portal-dup
 
 const PHASE_LABEL: Record<ItemPhase, string> = {
   bekliyor: "Sırada",
-  hazırlanıyor: "Kareler çıkarılıyor…",
+  hazırlanıyor: "Hazırlanıyor…",
   soruluyor: "Kararını bekliyor",
   atlandı: "Yüklenmedi",
   yükleniyor: "Yükleniyor…",
