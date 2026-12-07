@@ -12,7 +12,7 @@ const TAB_TITLES: Record<string, string> = {
 };
 
 /**
- * Portalın yükleme iskeleti (`app/portal/loading.tsx`). Sayfalar
+ * Portalın yükleme iskeleti (`app/portal/(oturum)/loading.tsx`). Sayfalar
  * `force-dynamic`: bu sınır yokken sekmeye dokunmak sunucu yanıtı gelene
  * kadar (telefonda mobil veriyle ~0,5–1 sn, soğuk başlangıçta daha fazla)
  * ekranda HİÇBİR ŞEY değiştirmiyordu — uygulama "donmuş" hissi veriyordu.
