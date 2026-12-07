@@ -109,18 +109,55 @@ describe("UploadForm — dosya türü ve toplu seçim", () => {
     await screen.findByText("Kuyruğa eklendi · caption hazırlanıyor");
     expect(screen.getByText(/Yüklenemedi: Bu dosya yüklenemiyor/)).toBeTruthy();
     expect(uploadBody().files).toEqual([{ contentType: "video/mp4", size: 1, name: "ders.mp4" }]);
-    // Uygunsuz dosya için kare çıkarılmaya bile çalışılmaz.
-    expect(extractFrames).toHaveBeenCalledTimes(1);
+    // Uygunsuz dosya ölçülmez bile: iki çağrı da mp4'ün (ölçüm + kareler).
+    expect(extractFrames).toHaveBeenCalledTimes(2);
+    expect(extractFrames.mock.calls.every(([file]) => (file as File).name === "ders.mp4")).toBe(true);
   });
 
-  it("süre/yön kontrolü kare çıkarmadan önce yapılabilsin diye stopIf verilir", async () => {
+  it("seçimde yalnızca ölçülür (kare çözülmez); kareler yükleme sırası gelince çıkarılır", async () => {
     render(<UploadForm />);
     pickVideo();
     await screen.findByText("Kuyruğa eklendi · caption hazırlanıyor");
-    const opts = extractFrames.mock.calls[0][1] as { stopIf: (p: unknown) => boolean };
-    expect(opts.stopIf({ duration: 120, width: 720, height: 1280 })).toBe(true);
-    expect(opts.stopIf({ duration: 30, width: 1920, height: 1080 })).toBe(true);
-    expect(opts.stopIf({ duration: 30, width: 720, height: 1280 })).toBe(false);
+    const measure = extractFrames.mock.calls[0][1] as { stopIf: (p: unknown) => boolean };
+    expect(measure.stopIf({ duration: 30, width: 720, height: 1280 })).toBe(true);
+    expect(extractFrames.mock.calls[1][1]).toBeUndefined();
+  });
+
+  it("bellek: sonraki videonun kareleri, öncekinin yüklemesi bitmeden çıkarılmaz", async () => {
+    const events: string[] = [];
+    extractFrames.mockImplementation(async (file: File, opts?: { stopIf?: unknown }) => {
+      events.push(`${opts?.stopIf ? "ölç" : "kare"}:${file.name}`);
+      return { probe: { duration: 20, width: 720, height: 1280 }, frames: [] };
+    });
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/portal/upload") {
+        const count = JSON.parse(init!.body as string).files.length;
+        return Response.json({
+          items: Array.from({ length: count }, (_, i) => ({
+            postId: `p${i}`,
+            multipart: false,
+            videoPutUrl: `https://r2/put/${i}`,
+            framePutUrls: [],
+          })),
+        });
+      }
+      if (url.endsWith("/complete")) events.push(`tamam:${url}`);
+      return Response.json({ ok: true });
+    });
+    render(<UploadForm />);
+    pickFiles(["a.mp4", "b.mp4", "c.mp4"].map((n) => new File(["x"], n, { type: "video/mp4" })));
+    await waitFor(() => expect(screen.getAllByText("Kuyruğa eklendi · caption hazırlanıyor")).toHaveLength(3));
+    expect(events).toEqual([
+      "ölç:a.mp4",
+      "ölç:b.mp4",
+      "ölç:c.mp4",
+      "kare:a.mp4",
+      "tamam:/api/portal/videos/p0/complete",
+      "kare:b.mp4",
+      "tamam:/api/portal/videos/p1/complete",
+      "kare:c.mp4",
+      "tamam:/api/portal/videos/p2/complete",
+    ]);
   });
 
   it("kare çıkarıldıysa kartta ilk kare önizleme olarak görünür", async () => {
@@ -155,7 +192,7 @@ describe("UploadForm — seçim = yükleme", () => {
     render(<UploadForm />);
     pickVideo();
     await screen.findByText("Kuyruğa eklendi · caption hazırlanıyor");
-    expect(extractFrames).toHaveBeenCalledTimes(1);
+    expect(extractFrames).toHaveBeenCalledTimes(2); // ölçüm + kareler
     expect(putWithProgress).toHaveBeenCalledWith("https://r2/put", expect.any(File), "video/mp4", expect.anything());
     expect(fetchMock).toHaveBeenCalledWith("/api/portal/videos/p1/complete", expect.anything());
     expect(refresh).toHaveBeenCalled();
@@ -234,7 +271,7 @@ describe("UploadForm — kare raporu", () => {
     render(<UploadForm />);
     pickVideo();
     await screen.findByText("Kuyruğa eklendi · caption hazırlanıyor");
-    expect(extractFrames).toHaveBeenCalledTimes(1);
+    expect(extractFrames).toHaveBeenCalledTimes(2); // ölçüm + tek kare denemesi, yeniden deneme yok
     expect(completeBody()).toEqual({ frames: { extracted: 0, uploadFailed: 0, error: "decode" } });
   });
 
