@@ -102,7 +102,8 @@ function SortableRow({
       >
         <IconGrip size={18} />
       </button>
-      <Link href={`/portal/video/${card.id}`} className="p-qcard-link">
+      {/* Ön yükleme kapalı: her kart ayrı bir sunucu çağrısıydı (bkz. archive-view.tsx). */}
+      <Link href={`/portal/video/${card.id}`} className="p-qcard-link" prefetch={false}>
         {card.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img

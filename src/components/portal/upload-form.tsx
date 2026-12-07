@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Suspense, use, useState } from "react";
 import {
   MAX_FILES,
   STATUS_TEXT,
@@ -200,8 +200,12 @@ export function UploadForm({
   archiveRoom = null,
 }: {
   initialDestination?: UploadDestination;
-  /** Arşive kabaca kaç video daha sığar; depolama okunamadıysa `null`. */
-  archiveRoom?: number | null;
+  /**
+   * Arşive kabaca kaç video daha sığar; depolama okunamadıysa `null`. Sayfa
+   * bunu SÖZ (Promise) olarak verir: R2'nin tamamını listelemek ekranın
+   * çizilmesini beklettiği için not hazır olunca akar.
+   */
+  archiveRoom?: Promise<number | null> | number | null;
 } = {}) {
   const router = useRouter();
   const [destination, setDestination] = useState<UploadDestination>(initialDestination);
@@ -243,11 +247,9 @@ export function UploadForm({
         </label>
       </fieldset>
       {archive && archiveRoom !== null && (
-        <p className="p-note p-note--sm" role="status">
-          {archiveRoom > 0
-            ? `Arşive yaklaşık ${archiveRoom} video sığar. Fazlasını telefonunda tut; YouTube ve TikTok'ta çıkan videolar silindikçe yer açılır.`
-            : "Arşiv alanı dolu. YouTube ve TikTok'ta çıkan videolar silindikçe yer açılır."}
-        </p>
+        <Suspense fallback={null}>
+          <ArchiveRoomNote room={archiveRoom} />
+        </Suspense>
       )}
 
       <label className="p-picker" data-disabled={running ? "true" : undefined}>
@@ -313,5 +315,17 @@ export function UploadForm({
         </p>
       </div>
     </>
+  );
+}
+
+function ArchiveRoomNote({ room }: { room: Promise<number | null> | number }) {
+  const value = typeof room === "number" ? room : use(room);
+  if (value === null) return null;
+  return (
+    <p className="p-note p-note--sm" role="status">
+      {value > 0
+        ? `Arşive yaklaşık ${value} video sığar. Fazlasını telefonunda tut; YouTube ve TikTok'ta çıkan videolar silindikçe yer açılır.`
+        : "Arşiv alanı dolu. YouTube ve TikTok'ta çıkan videolar silindikçe yer açılır."}
+    </p>
   );
 }

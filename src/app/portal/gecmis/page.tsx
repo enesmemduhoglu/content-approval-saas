@@ -160,7 +160,7 @@ export default async function PortalHistoryPage() {
                     </span>
                   ) : (
                     // V13c: detayda YouTube linki ve platform satırları var.
-                    <Link href={`/portal/video/${card.id}`} className="p-hcard-caption">
+                    <Link href={`/portal/video/${card.id}`} className="p-hcard-caption" prefetch={false}>
                       {card.caption || "Caption yok"}
                     </Link>
                   )}
@@ -205,6 +205,8 @@ export default async function PortalHistoryPage() {
                   // Reklamın detay sayfası yok; tekrar dene havuz ekranında.
                   href={card.isAd ? "/portal/reklamlar" : `/portal/video/${card.id}`}
                   className="p-hcard p-hcard--failed"
+                  // Liste uzun; her kartın ön yüklemesi ayrı bir sunucu çağrısı.
+                  prefetch={false}
                 >
                   <Cover card={card} />
                   <span className="p-hcard-body">

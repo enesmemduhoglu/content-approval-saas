@@ -28,7 +28,8 @@ export default async function PortalUploadPage({
 }) {
   const session = await requirePortalSession();
   const { hedef } = await searchParams;
-  const room = await archiveRoom(getClientScopedDb(session));
+  // Beklenmez: söz istemciye gider, not hazır olunca akar (upload-form.tsx).
+  const room = archiveRoom(getClientScopedDb(session));
   return (
     <PortalShell
       title="Yükle"
