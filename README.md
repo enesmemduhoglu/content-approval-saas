@@ -248,6 +248,8 @@ caption işi kendiliğinden koşmaz; elle tetiklemek için:
 | `PORTAL_DEFAULT_CLIENT_ID` | — | Hiç giriş yapılmamış cihazda portalın (giriş ekranı, ana ekran adı/ikonu, manifest) gösterdiği müşteri kimliği. Boşsa nötr "Kuyruk" (K34) |
 | `NEON_API_KEY` / `NEON_PROJECT_ID` | — | Günlük Neon compute kullanımı kontrolü; kotanın %70'inde `ALERT_EMAIL`'e uyarı. Boşsa kontrol atlanır |
 | `NEON_CU_HOURS_QUOTA` | — | Aylık CU-saat kotası (varsayılan 100, ücretsiz plan) |
+| `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` | portal | V13b — YouTube Shorts'a yükleme. Ajans girişinden AYRI bir Google Cloud projesinin OAuth istemcisi; yönlendirme adresi `${APP_URL}/api/channels/youtube/callback`. Boşsa portalda YouTube "yakında" görünür, tick YouTube slotu üretmez |
+| `YOUTUBE_DAILY_UPLOAD_LIMIT` | — | Günde kaç YouTube yüklemesi (TÜM müşteriler toplamı; varsayılan 6 = 10.000 birimlik varsayılan kota). Kota artışı gelince yükseltilir |
 
 **Opsiyonel**
 

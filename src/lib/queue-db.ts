@@ -30,6 +30,9 @@ export function findQueueClients() {
           instagramAccessToken: true,
           instagramTokenExpiry: true,
           agency: { select: { email: true } },
+          // V13b — YouTube/TikTok saatleri ve bağlantı durumu (token tick'e gelmez).
+          platformSchedules: { select: { platform: true, slots: true, days: true } },
+          channels: { select: { platform: true, status: true, connectedAt: true } },
         },
       },
     },
@@ -230,6 +233,57 @@ export function withClientPickLock<T>(
 }
 
 /**
+ * V13b — videoyu bir platformun slotuna ayırır: `PostPublication(claimed)`.
+ * UNIQUE `(postId, platform)` hakem: aynı video aynı platforma iki kez
+ * ayrılamaz. Geçici hatayla `failed` kalmış (deneme hakkı olan) satır yeni
+ * slota yeniden ayrılır; `uploadUri` korunur, işçi oradan devam etmeyi dener.
+ * `null` = başkası aldı ya da bu platformda artık aday değil.
+ */
+export async function claimPublication(
+  tx: Prisma.TransactionClient,
+  input: { postId: string; clientId: string; platform: Platform; slotAt: Date; maxAttempts: number }
+): Promise<string | null> {
+  try {
+    const row = await tx.postPublication.create({
+      data: { postId: input.postId, clientId: input.clientId, platform: input.platform, slotAt: input.slotAt },
+      select: { id: true },
+    });
+    return row.id;
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+  }
+  const reopened = await tx.postPublication.updateMany({
+    where: {
+      postId: input.postId,
+      platform: input.platform,
+      status: "failed",
+      attempts: { lt: input.maxAttempts },
+    },
+    data: { status: "claimed", slotAt: input.slotAt, error: null },
+  });
+  if (reopened.count !== 1) return null;
+  const row = await tx.postPublication.findUniqueOrThrow({
+    where: { postId_platform: { postId: input.postId, platform: input.platform } },
+    select: { id: true },
+  });
+  return row.id;
+}
+
+/**
+ * V13b — `[from, to)` aralığında ayrılmış/yüklenmiş YouTube videosu sayısı
+ * (tüm müşteriler). Kota proje başına olduğu için müşteri süzgeci yok.
+ */
+export function countPlatformUploads(platform: Platform, from: Date, to: Date): Promise<number> {
+  return db.postPublication.count({
+    where: {
+      platform,
+      status: { in: ["claimed", "uploading", "published"] },
+      slotAt: { gte: from, lt: to },
+    },
+  });
+}
+
+/**
  * V13 — `pickForPlatform`in adayları: kuyruktaki videolar ve arşiv, her
  * platformdaki yayın kayıtlarıyla. Dosyası silinmiş, çıkmış video baştan
  * elenir (tekrar adayı olamaz) — yoksa geçmişteki yüzlerce yayın her slotta
@@ -383,6 +437,12 @@ export function findQueueSchedules() {
       paused: true,
       adsEnabled: true,
       adSlot: true,
+      client: {
+        select: {
+          platformSchedules: { select: { platform: true, slots: true, days: true } },
+          channels: { select: { platform: true, status: true } },
+        },
+      },
     },
   });
 }

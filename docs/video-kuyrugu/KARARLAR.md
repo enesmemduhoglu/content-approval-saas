@@ -419,6 +419,12 @@ Shorts'a ve TikTok'a da koyup silmek istiyor. Kullanıcı kararları:
   bırakarak boş alanla sınırlı yüklenir.
 - **YouTube/TikTok saatlerini kullanıcı seçer** (slot sayısı = günlük video).
   Arşiv dönemi hedefi günde 4–5.
+- **Ek (2026-12-07): günleri de platform kendisi seçer.** İlk karar
+  Instagram'ın günlerini paylaşmaktı; portaldaki ilk kart "Bu saatlerde
+  paylaş" anahtarı + yalnız saat sorunca kullanıcı Instagram kartıyla aynı
+  gün/saat seçimini istedi. Anahtar kalktı: gün ya da saat seçilmemişse
+  platform kapalı (`PlatformSchedule.days` boş = kapalı; Instagram'daki "boş =
+  her gün" kuralının tersi).
 - **Tekrar için tutma 7 gün:** tüm etkin platformlara gitmemiş videonun mp4'ü
   2 değil 7 gün sonra silinir (K30 genişler). Arşiv videosu bu sayaçtan muaf,
   iki platform tamamlanınca silinir.

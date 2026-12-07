@@ -13,7 +13,19 @@ import { CAPTION_MAX_LENGTH } from "@/lib/validation";
 export const MIN_HASHTAGS = 10;
 export const MAX_HASHTAGS = 15;
 
-export type CaptionDraft = { aciklama: string; hashtagler: string[]; altText: string };
+export type CaptionDraft = {
+  aciklama: string;
+  hashtagler: string[];
+  altText: string;
+  /**
+   * V13b — YouTube Shorts başlığı (≤ 100, `<`/`>` yok). Eski çıktıda (ya da
+   * şemayı atlayan bir yanıtta) yoksa ret değil `null`: başlık yükleme anında
+   * caption'ın ilk satırından türetilir (`youtube.ts > videoTitle`).
+   */
+  youtubeBaslik: string | null;
+};
+
+export const YOUTUBE_TITLE_MAX = 100;
 
 export type DraftValidation =
   | { ok: true; draft: CaptionDraft; caption: string }
@@ -54,6 +66,14 @@ export function validateDraft(raw: unknown): DraftValidation {
   const aciklama = typeof obj.aciklama === "string" ? obj.aciklama.trim() : null;
   const altText = typeof obj.altText === "string" ? obj.altText.trim() : null;
   const hashtagler = isStringArray(obj.hashtagler) ? obj.hashtagler.map((h) => h.trim()) : null;
+  const youtubeBaslik =
+    typeof obj.youtubeBaslik === "string" && obj.youtubeBaslik.trim() ? obj.youtubeBaslik.trim() : null;
+  if (youtubeBaslik && youtubeBaslik.length > YOUTUBE_TITLE_MAX) {
+    problems.push(`YouTube başlığı ${youtubeBaslik.length} karakter; en fazla ${YOUTUBE_TITLE_MAX} olmalı`);
+  }
+  if (youtubeBaslik && /[<>]/.test(youtubeBaslik)) {
+    problems.push("YouTube başlığında < ya da > olamaz");
+  }
 
   if (!aciklama) problems.push("Açıklama boş");
   if (!altText) problems.push("Alt text boş");
@@ -98,6 +118,6 @@ export function validateDraft(raw: unknown): DraftValidation {
   if (problems.length > 0 || !aciklama || !altText || !hashtagler) {
     return { ok: false, problems };
   }
-  const draft = { aciklama, hashtagler, altText };
+  const draft = { aciklama, hashtagler, altText, youtubeBaslik };
   return { ok: true, draft, caption: composeCaption(draft) };
 }

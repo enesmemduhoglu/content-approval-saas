@@ -332,7 +332,14 @@ export type AgencyNoticeEvent =
    * `failed` ile anlatılamaz: kararı müşteri vermemiş olabilir (onay kapalıyken
    * kuyruk onaylar) ve düzeltme yeri onay sayfası değil portal/kuyruk.
    */
-  | "queue_failed";
+  | "queue_failed"
+  /**
+   * V13 (K37): YouTube/TikTok tarafında ajansın bilmesi gereken bir olay —
+   * kanal bağlandı, bağlantı koptu, platform bir videoyu kalıcı reddetti.
+   * Metni çağıran `publishError` ile verir (sırsız); Instagram'ın
+   * `queue_failed` metinleri buraya uymuyor (190, "tekrar dene" yönlendirmesi).
+   */
+  | "platform_notice";
 
 export type AgencyNoticeInput = {
   /**
@@ -382,6 +389,7 @@ export function agencyNoticeSubject(input: AgencyNoticeInput): string {
     link_expired: "Link süresi doldu",
     revision_requested: "Revizyon istendi",
     queue_failed: "Kuyruk yayını başarısız",
+    platform_notice: "Platform",
   }[input.event];
   return `[${etiket}] ${input.clientName} — ${input.postRef}`;
 }
@@ -450,6 +458,8 @@ function agencyNoticeLines(input: AgencyNoticeInput): string[] {
           "Müşteriye de e-posta gitti."
       );
     }
+  } else if (input.event === "platform_notice") {
+    lines.push(`${input.clientName}: ${input.publishError ?? "platform bildirimi"}`);
   } else if (input.event === "link_expired") {
     // Müşteriye hatırlatma göndermenin anlamı yok: elindeki link çalışmıyor.
     // Yapabilecek tek kişi ajans, o yüzden ne yapması gerektiği açıkça yazıyor.

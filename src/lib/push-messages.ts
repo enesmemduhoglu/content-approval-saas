@@ -44,6 +44,16 @@ export function failedPush(input: {
   };
 }
 
+/** V13 — YouTube/TikTok bağlantısı koptu; geçişte BİR kez gider (bkz. `channels.ts`). */
+export function channelRevokedPush(platformLabel: string): PushPayload {
+  return {
+    title: `${platformLabel} bağlantısı koptu`,
+    body: "Videolar harcanmadı; Ayarlar'dan yeniden bağlayınca kaldığı yerden sürer.",
+    url: "/portal/ayarlar",
+    tag: "kanal-baglantisi",
+  };
+}
+
 /** V12 — son reklam yayınlandı; tetik ve tekillik tick'te (bkz. `renderAdPoolEmpty`). */
 export function adPoolEmptyPush(): PushPayload {
   return {

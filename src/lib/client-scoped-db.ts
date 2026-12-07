@@ -11,7 +11,7 @@ import {
 import { planMove, positionAtEnd, type MoveTarget } from "@/lib/portal-order";
 import { POSITION_STEP, renumberPositions } from "@/lib/queue";
 import { compareAds } from "@/lib/ads";
-import type { AdSettingsInput, PublishSettingsInput } from "@/lib/portal-validation";
+import type { AdSettingsInput, PlatformScheduleInput, PublishSettingsInput } from "@/lib/portal-validation";
 import { instagramHealth, type InstagramHealth } from "@/lib/portal-instagram";
 
 /**
@@ -52,6 +52,12 @@ export const PORTAL_VIDEO_SELECT = {
   outsideAt: true,
   createdAt: true,
   updatedAt: true,
+  // V13b — YouTube/TikTok tarafı: detayda platform satırları, başlık.
+  youtubeTitle: true,
+  publications: {
+    select: { platform: true, status: true, publishedAt: true, externalId: true },
+    orderBy: { platform: "asc" },
+  },
 } satisfies Prisma.PostSelect;
 
 export type PortalVideo = Prisma.PostGetPayload<{ select: typeof PORTAL_VIDEO_SELECT }>;
@@ -924,6 +930,39 @@ export function getClientScopedDb(session: ClientSession) {
       updateAds: async (input: AdSettingsInput): Promise<boolean> => {
         const result = await db.publishSettings.updateMany({ where: { clientId }, data: input });
         return result.count === 1;
+      },
+    },
+
+    /**
+     * V13b — YouTube/TikTok saatleri ve bağlantı durumu. Token SEÇİLMEZ:
+     * bu nesne yalnızca ekrana giden bilgiyi taşır.
+     */
+    platforms: {
+      list: () =>
+        Promise.all([
+          db.platformSchedule.findMany({
+            where: { clientId },
+            select: { platform: true, days: true, slots: true },
+          }),
+          db.clientChannel.findMany({
+            where: { clientId },
+            select: { platform: true, status: true, displayName: true, connectedAt: true },
+          }),
+        ]).then(([schedules, channels]) => ({ schedules, channels })),
+
+      upsert: (input: PlatformScheduleInput) => {
+        // `enabled` türetilmiş (bkz. şema): gün VE saat seçiliyse çalışır.
+        const data = {
+          days: input.days,
+          slots: input.slots,
+          enabled: input.days.length > 0 && input.slots.length > 0,
+        };
+        return db.platformSchedule.upsert({
+          where: { clientId_platform: { clientId, platform: input.platform } },
+          create: { clientId, platform: input.platform, ...data },
+          update: data,
+          select: { platform: true, days: true, slots: true },
+        });
       },
     },
   };

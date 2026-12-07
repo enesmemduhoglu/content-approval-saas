@@ -83,3 +83,19 @@ describe("validateDraft", () => {
     if (!res.ok) expect(res.problems.length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe("validateDraft — YouTube başlığı (V13b)", () => {
+  it("varsa taslağa geçer", () => {
+    const res = validateDraft(draft({ youtubeBaslik: "  Make mi do mu? 5 örnek  " }));
+    expect(res).toMatchObject({ ok: true, draft: { youtubeBaslik: "Make mi do mu? 5 örnek" } });
+  });
+
+  it("yoksa ret değil null (eski çıktı)", () => {
+    expect(validateDraft(draft())).toMatchObject({ ok: true, draft: { youtubeBaslik: null } });
+  });
+
+  it("100 karakteri aşan ya da < > içeren başlık yeniden ürettirilir", () => {
+    expect(validateDraft(draft({ youtubeBaslik: "x".repeat(101) }))).toMatchObject({ ok: false });
+    expect(validateDraft(draft({ youtubeBaslik: "a <b>" }))).toMatchObject({ ok: false });
+  });
+});

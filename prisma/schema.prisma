@@ -384,9 +384,8 @@ model ClientChannel {
 }
 
 /**
- * V13 — YouTube/TikTok saatleri. Günler `PublishSettings.days`ten gelir
- * (kullanıcı kararı: platformlar yalnızca saatte ayrışır). Satır yoksa ya da
- * `enabled` kapalıysa o platform için hiç slot üretilmez.
+ * V13 — YouTube/TikTok günleri ve saatleri. Satır yoksa, gün ya da saat
+ * seçilmemişse o platform için hiç slot üretilmez.
  */
 model PlatformSchedule {
   id        String   @id @default(cuid())
@@ -395,6 +394,18 @@ model PlatformSchedule {
   platform  Platform
   /** "HH:MM", `PublishSettings.timezone`a göre yerel. */
   slots     String[] @default([])
+  /**
+   * ISO hafta günleri (1 = Pazartesi). Başta Instagram'ın günlerini
+   * paylaşıyordu; 2026-12-07'de platform kendi günlerini aldı (kullanıcı
+   * kararı, K37 eki). BOŞ = kapalı — `PublishSettings.days`in aksine "boşsa
+   * her gün" değil: portaldaki aç/kapa anahtarı kalktı, durdurmanın yolu bu.
+   */
+  days      Int[]    @default([1, 2, 3, 4, 5, 6, 7])
+  /**
+   * Türetilmiş: `days` ve `slots` ikisi de doluysa true; her kayıtta
+   * yeniden yazılır. Ayrı bir anahtar değil — sorgular (`media-retention`)
+   * "çalışan takvim"i tek kolonla süzebilsin diye duruyor.
+   */
   enabled   Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

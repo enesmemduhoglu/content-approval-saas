@@ -2755,3 +2755,23 @@ body:has(.portal-root) {
 .portal-root .p-sheet-close:disabled {
   opacity: 0.45;
 }
+
+/* V13b — Ayarlar › Platformlar (V7 kanvası "V13-Platformlar"). Mevcut kart,
+   çip ve anahtar sınıfları kullanılıyor; yalnızca kart içi aralık ve düğme
+   satırı yeni. */
+.portal-root .p-platform {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.portal-root .p-platform + .p-platform {
+  margin-top: 12px;
+}
+.portal-root .p-platform-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.portal-root .p-platform-actions .p-btn {
+  flex: 1 1 140px;
+}

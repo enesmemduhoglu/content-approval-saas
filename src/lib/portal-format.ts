@@ -208,3 +208,24 @@ export function runwaySummary(
     level: end.days <= RUNWAY_LOW_DAYS ? "low" : "ok",
   };
 }
+
+/**
+ * V13b — video detayındaki YouTube/TikTok satırının metni. Saat dilimi
+ * portalınki (İstanbul): müşteri saatleri orada seçiyor.
+ */
+export function publicationLabel(
+  status: "claimed" | "uploading" | "published" | "failed" | "failed_permanent",
+  publishedAt: Date | null
+): string {
+  switch (status) {
+    case "claimed":
+    case "uploading":
+      return "Yükleniyor";
+    case "published":
+      return publishedAt ? `Yayınlandı · ${shortDateTime(publishedAt, "Europe/Istanbul")}` : "Yayınlandı";
+    case "failed":
+      return "Yüklenemedi — sıradaki uygun saatte yeniden denenecek";
+    case "failed_permanent":
+      return "Platform kabul etmedi — ajansına haber verildi";
+  }
+}
