@@ -41,4 +41,23 @@ describe("gizlilik sayfası", () => {
     expect(screen.getAllByText(/Limited Use/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("youtube.upload").length).toBe(2);
   });
+
+  // TikTok uygulama incelemesi kapsamların neden istendiğini ve taslak modunu
+  // arıyor; V13d bu taahhütlerin dışına çıkarsa (ör. video.publish) metin de
+  // değişmeli — test o yüzden kapsam adlarını birebir sayıyor.
+  it("TikTok bölümü: yalnızca iki kapsam, taslak modu, TikTok gizlilik bağlantısı", () => {
+    render(<GizlilikPage />);
+    expect(screen.getByRole("heading", { name: "TikTok kullanıcı verileri" })).toBeTruthy();
+    expect(screen.getAllByText("user.info.basic").length).toBe(2);
+    expect(screen.getAllByText("video.upload").length).toBe(2);
+    expect(screen.queryByText("video.publish")).toBeNull();
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(hrefs).toContain("https://www.tiktok.com/legal/page/global/privacy-policy/en");
+  });
+
+  it("kullanım şartlarına bağlantı verir", () => {
+    render(<GizlilikPage />);
+    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(hrefs).toContain("/kullanim-sartlari");
+  });
 });

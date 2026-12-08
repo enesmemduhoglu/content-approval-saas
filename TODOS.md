@@ -45,7 +45,11 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
         hazır, #117);
       - YouTube API denetimi: kota (~6 yükleme/gün) ve denetimsiz projelerin
         videolarını Google'ın sonradan gizliye kilitleme riski;
-      - TikTok geliştirici başvurusu, sonra V13d.
+      - TikTok geliştirici başvurusu, sonra V13d. `/kullanim-sartlari` ve
+        `/gizlilik`teki TikTok bölümü hazır; inceleme bir demo videosu
+        isteyecek, o da V13d'nin sandbox'ta çalışmasını bekliyor. Dokümandan
+        çıkan sınırlar (5 bekleyen taslak, 2 saatlik token, dönen refresh
+        token, webhook yok): `V13-coklu-platform.md` §8.
       YouTube'a dikey çevirme (#117) canlıda doğrulandı: 2026-12-07 23:12'den
       beri yüklemeler 1080×1920, beyaz bantlı, kategori Eğitim + etiketli.
       Üretilmiş başlığı olmayan eski caption'lardan türetilen başlık 100.
