@@ -58,6 +58,9 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       - arşiv TikTok'u bekliyor (K37 eki): TikTok hiç gelmezse arşiv R2'de
         kalır — o gün "TikTok'suz arşivi bırak" kararı gerekir;
       - arşiv bitince bölümü kaldırmak.
+      Canlıda izlenecek: Furkan'ın 40–50 videoluk ilk büyük yüklemesi (#116,
+      iPhone bellek düzeltmesi) ve oturum düşünce PWA'nın giriş açması (#118).
+      Oturumun 2026-12-07'de neden düştüğü bilinmiyor.
       Göçten önce prod'un yedeği alındı: Neon branch `yedek-v13a-oncesi-2026-12-06`
       (`br-winter-butterfly-avsn5zi3`, compute'suz). V13a canlıda birkaç gün sorunsuz
       koşunca silinmeli (ücretsiz planın branch sayısından yiyor).
