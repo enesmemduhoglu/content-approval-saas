@@ -7,8 +7,27 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-08 (YouTube başlığı cümle sınırında)
-- **2026-12-08 — YouTube başlığı kesilmesin** (`fix/youtube-baslik-ilk-cumle`).
+- **Son güncelleme:** 2026-12-08 (oturum devri: bekleyenler ve izlenecekler)
+- **Yeni oturum buradan başlasın (2026-12-08):**
+  - **Açık PR yok.** #119 2026-12-08'de merge edildi (aşağıda). Bu devir
+    notu `docs/oturum-devri-2026-12-08` branch'inde YEREL commit (push yok;
+    #119'un üstünde) — sonraki işle gider.
+  - **Canlıda gözlemlenecek** (kod bitti, gerçek kullanımda görülmedi):
+    Furkan'ın 40–50 videoluk ilk büyük yüklemesi (#116); oturum bir dahaki
+    düşüşünde PWA'nın siyah ekran yerine giriş açması (#118).
+  - **Kullanıcının dış işleri:** OAuth doğrulaması (Search Console, logo,
+    demo videosu, Verification Center); YouTube API denetimi; TikTok
+    geliştirici başvurusu; Neon yedek branch'ini silmek; iki Short'un
+    başlığını Studio'dan düzeltmek (aşağıda).
+  - **Sonraki kod:** V13d TikTok (başvuru onayına bağlı); arşiv bitince
+    bölümü kaldırmak.
+  - **Bilinmeyen:** oturumun 2026-12-07 20:08'de neden düştüğü (30 gün,
+    kullanıldıkça uzuyor; kod değişikliği oturuma dokunmadı). Aynı akşam
+    20:15–20:35 arası telefonun istekleri sunucuya HİÇ ulaşmadı (Safari dahil,
+    yalnız ev Wi-Fi'sinde; aynı ağdaki bilgisayar açıyordu) — ağ/telefon
+    tarafı, sonra kendiliğinden düzeldi. Tekrar ederse: saat + Wi-Fi/mobil +
+    Safari'de de mi; istek sunucuya ulaşıyor mu diye `vercel logs requests`.
+- **2026-12-08 — YouTube başlığı kesilmesin** (#119, canlıda).
   Kanal izlendi: dikey çevirme canlıda doğru (1080×1920, beyaz bant, Eğitim +
   etiket). Ama `youtubeBaslik`ı olmayan eski caption'lar (V13b öncesi;
   "her video her platforma" ile aktarılanların hepsi) ilk satırdan başlık
@@ -52,6 +71,23 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
     platformlu (`toCard` → `fileReleaseAt`).
   - Kanvastaki Kuyruk "Bugün" planı ve "~N günde biter" tahmini bilinçli
     olarak yok (kalabalık; tahmin TikTok yokken yanıltıcı).
+- **2026-12-07 — PWA siyah ekran: oturum kontrolü akıştan önce** (#118).
+  Oturum düşünce `/portal` 200 dönüp giriş yönlendirmesini `loading.tsx`
+  iskeletinden SONRA, akış içinden gönderiyordu; Safari uyguluyor, iPhone ana
+  ekran uygulaması siyah ekranda kalıyordu. Oturumlu sayfalar `(oturum)`
+  route grubunda (URL'ler aynı), grubun düzeni kontrolü sınırın dışında
+  yapıyor → gerçek 307. Canlıda doğrulandı (oturumsuz `/portal` → 307).
+- **2026-12-07 — Yükle: iPhone bellek taşması** (#116). Seçilen BÜTÜN
+  videoların kareleri yüklemeden önce çıkarılıp bellekte tutuluyordu; 40
+  videoda ana ekran uygulaması çöküp yeniden açılıyordu (sunucuya istek hiç
+  gelmiyordu). Seçimde artık yalnız süre/yön ölçülüyor, kareler sırası gelen
+  videoda çıkarılıp yüklenince bırakılıyor (`ensureFrames`). Sınır 50.
+  O gün GitHub Actions kesintideydi: CI başlamadı, kural setinde ("master
+  korumasi") atlama izni olan yok → `--admin` merge de reddedildi; kapat/aç
+  ile tetiklendi.
+- **2026-12-07 — Arşiv sekmesi hızı** (#115). Kartların `<Link>` ön
+  yüklemesi kapalı (her kart ayrı fonksiyon çağrısıydı), kalan yer
+  `Suspense`le akıyor, `QueueTabs` sekmeyi anında seçili gösteriyor.
 - **V13b — YouTube canlıda** (#112, 2026-12-07). Furkan'ın kanalı prod
   portalda iPhone PWA'dan bağlandı (PWA dönüşü çalıştı). İlk canlı yükleme
   21:59'da, herkese açık. Google uygulaması "In production" (doğrulamasız;

@@ -45,7 +45,11 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
         hazır, #117);
       - YouTube API denetimi: kota (~6 yükleme/gün) ve denetimsiz projelerin
         videolarını Google'ın sonradan gizliye kilitleme riski;
-      - TikTok geliştirici başvurusu, sonra V13d.
+      - TikTok geliştirici başvurusu, sonra V13d. `/kullanim-sartlari` ve
+        `/gizlilik`teki TikTok bölümü hazır; inceleme bir demo videosu
+        isteyecek, o da V13d'nin sandbox'ta çalışmasını bekliyor. Dokümandan
+        çıkan sınırlar (5 bekleyen taslak, 2 saatlik token, dönen refresh
+        token, webhook yok): `V13-coklu-platform.md` §8.
       YouTube'a dikey çevirme (#117) canlıda doğrulandı: 2026-12-07 23:12'den
       beri yüklemeler 1080×1920, beyaz bantlı, kategori Eğitim + etiketli.
       Üretilmiş başlığı olmayan eski caption'lardan türetilen başlık 100.
@@ -58,6 +62,9 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       - arşiv TikTok'u bekliyor (K37 eki): TikTok hiç gelmezse arşiv R2'de
         kalır — o gün "TikTok'suz arşivi bırak" kararı gerekir;
       - arşiv bitince bölümü kaldırmak.
+      Canlıda izlenecek: Furkan'ın 40–50 videoluk ilk büyük yüklemesi (#116,
+      iPhone bellek düzeltmesi) ve oturum düşünce PWA'nın giriş açması (#118).
+      Oturumun 2026-12-07'de neden düştüğü bilinmiyor.
       Göçten önce prod'un yedeği alındı: Neon branch `yedek-v13a-oncesi-2026-12-06`
       (`br-winter-butterfly-avsn5zi3`, compute'suz). V13a canlıda birkaç gün sorunsuz
       koşunca silinmeli (ücretsiz planın branch sayısından yiyor).

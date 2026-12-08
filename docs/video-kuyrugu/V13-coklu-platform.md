@@ -202,10 +202,31 @@ yayın kilidi, kurtarma) **taşınmaz**.
   bucket'ı açmayı ya da bir proxy'yi gerektirir. `FILE_UPLOAD` YouTube'daki
   akıtma deseninin aynısı. *Uygulamadan önce güncel dokümandan
   doğrulanmalı.*
-- **Durum:** yoklama yok (Neon, K32). Yayın sonucu TikTok webhook'u ile
-  alınır.
-- **Token:** access 24 saat, refresh ~365 gün. Şifreli olarak
-  `ClientChannel`'da tutulur.
+- **Durum:** ~~yayın sonucu TikTok webhook'u ile alınır~~ — 2026-12-08
+  dokümanı: webhook olayları Content Posting'i KAPSAMIYOR (yalnız
+  `authorization.removed` işimize yarar). Sonuç `POST /v2/post/publish/status/fetch/`
+  ile alınır; sürekli yoklama değil (Neon, K32), Reels takibindeki gibi
+  tek seferlik gecikmeli QStash mesajı.
+- **Token:** ~~access 24 saat, refresh ~365 gün~~ — access **2 saat**,
+  refresh **180 gün** ve **her yenilemede refresh token DEĞİŞİR** (eskisi
+  ölür). İki eşzamanlı yenileme kanalı koparır: yenileme müşteri kilidiyle
+  ya da koşullu UPDATE ile yazılmalı. Şifreli olarak `ClientChannel`'da.
+- **Taslak sınırı:** 24 saatte en fazla **5 bekleyen taslak**
+  (`spam_risk_too_many_pending_share`). Müşteri taslakları açmazsa yükleme
+  durur: 403'te slot boş geçer, video harcanmaz.
+- **Denetimsiz doğrudan yayın:** yalnız gizli hesap + `SELF_ONLY`, 24 saatte
+  en fazla 5 kullanıcı. Denetimden sonra da her paylaşımda gizlilik seçimi
+  (varsayılansız), yorum/duet/stitch onayı ve müzik kullanım beyanı
+  zorunlu — slot saatinde otomatik yayın bu kurallarla çelişir; taslak
+  modu kalıcı olabilir.
+- **Sandbox:** herkese açık video için Content Posting yok; gizli için
+  belirsiz. En fazla 10 hedef hesap.
+- **`FILE_UPLOAD`:** parça 5–64 MB (son parça ≤ 128 MB), sıralı `PUT` +
+  `Content-Range`, ara parça 206, son 201; `upload_url` 1 saat geçerli.
+  `init` access token başına dakikada 6 istek.
+- Başvuru için `/kullanim-sartlari` ve `/gizlilik`te TikTok bölümü
+  2026-12-08'de yazıldı; metin yalnız `user.info.basic` + `video.upload` ve
+  taslak modunu taahhüt ediyor.
 
 ## 9. Slotlar ve uyanma (Neon)
 - Her slot bir `QueueWake`. Aynı ana düşen slotlar tek mesajı paylaşır
