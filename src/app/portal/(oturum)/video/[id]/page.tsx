@@ -16,6 +16,7 @@ import { publicationLabel } from "@/lib/portal-format";
 import { videoTitle, youtubeVideoUrl } from "@/lib/youtube";
 import { YoutubeTitleField } from "@/components/portal/youtube-title-field";
 import { CopyCaptionButton } from "@/components/portal/copy-caption-button";
+import { tiktokCaption } from "@/lib/tiktok-caption";
 import { archiveDeletable } from "@/lib/portal-archive";
 
 export const dynamic = "force-dynamic";
@@ -216,7 +217,8 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
               ))}
             </div>
             )}
-            {showCopy && <CopyCaptionButton caption={detail.caption} />}
+            {/* TikTok en fazla 5 hashtag kabul ediyor: kopyalanan metin ona göre kısaltılmış. */}
+            {showCopy && <CopyCaptionButton caption={tiktokCaption(detail.caption)} />}
             {titleEditable ? (
               <YoutubeTitleField
                 id={detail.id}

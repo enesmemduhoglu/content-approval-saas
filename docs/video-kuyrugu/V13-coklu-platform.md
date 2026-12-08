@@ -230,7 +230,8 @@ yayın kilidi, kurtarma) **taşınmaz**.
   anahtarlarıyla gönderilen ilk iki taslak Furkan'ın hesabında
   "Everyone" olarak paylaşıldı. En fazla 10 hedef hesap.
 - **Hashtag:** TikTok gönderide en fazla 5 hashtag kabul ediyor; Instagram
-  caption'ı 14 etiketli, kopyalanan metin elle kısaltılıyor.
+  caption'ı ~14 etiketli. "Açıklamayı kopyala" `tiktok-caption.ts` ile ilk
+  5 etiketi bırakıyor; Instagram/YouTube'a giden caption değişmiyor.
 - **`FILE_UPLOAD`:** parça 5–64 MB (son parça ≤ 128 MB), sıralı `PUT` +
   `Content-Range`, ara parça 206, son 201; `upload_url` 1 saat geçerli.
   `init` access token başına dakikada 6 istek.
