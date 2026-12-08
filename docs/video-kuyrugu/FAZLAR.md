@@ -7,8 +7,16 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-07 (YouTube dikey çevirme ve meta veri; commit bekliyor)
-- **2026-12-07 — YouTube'a dikey (9:16) ve meta veri** (`docs/youtube-uretim-modu`).
+- **Son güncelleme:** 2026-12-08 (YouTube başlığı cümle sınırında)
+- **2026-12-08 — YouTube başlığı kesilmesin** (`fix/youtube-baslik-ilk-cumle`).
+  Kanal izlendi: dikey çevirme canlıda doğru (1080×1920, beyaz bant, Eğitim +
+  etiket). Ama `youtubeBaslik`ı olmayan eski caption'lar (V13b öncesi;
+  "her video her platforma" ile aktarılanların hepsi) ilk satırdan başlık
+  alıyor ve satır 100'ü aşınca "…Benim, y…" diye kesiliyordu.
+  `videoTitle` artık uzun metni cümle sonunda (alıntı içindeki nokta
+  sayılmaz), yoksa yan cümle sınırında, en son kelime sınırında kısaltıyor.
+  Göç yok. Elle kalan: `KuLzLnCWGaM` ve `D1yrWrTkgrc` başlıkları Studio'dan.
+- **2026-12-07 — YouTube'a dikey (9:16) ve meta veri** (#117, canlıda doğrulandı).
   Arşivin eski kare videoları Shorts'ta "kalın" kutu çıkıyordu (YouTube
   dosyayı olduğu gibi gösteriyor). `video-vertical.ts`: işçi yüklemeden
   önce kare/4:5 videoyu ffmpeg'le 1080×1920'ye, üst-alta BEYAZ bantla
@@ -19,7 +27,6 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
   (`next.config.ts`). Saklama süresi dolunca kopya da silinir. Meta veri:
   kategori Eğitim (27), dil tr, etiketler hashtag'lerden. Gerçek ffmpeg'le
   test (`video-vertical.test.ts`); 30 sn'lik 1080×1080 tek çekirdekte ~9 sn.
-  Canlıda henüz denenmedi: Vercel'de ilk kare arşiv videosunun yüklemesi.
 - **2026-12-07 — her video her platforma** (`feat/v13-her-platforma`, K37 eki).
   `pickForPlatform`: YouTube/TikTok sırası aktarma (Instagram'da çıkmış,
   en eskisi önce) → arşiv; yeni videoya yalnızca Instagram yayın yapamıyorken

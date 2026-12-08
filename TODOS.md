@@ -41,13 +41,17 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
       100 kullanıcı sınırı; token artık 7 günde ölmüyor (kanal yeniden
       bağlandı). Açık dış işler:
       - tam OAuth doğrulaması (uyarıyı kaldırır): Search Console'da alan adı,
-        logo, demo videosu ve `/gizlilik`e YouTube verisi + Limited Use
-        bölümü — sayfa şu an YouTube'dan hiç bahsetmiyor;
+        logo, demo videosu (`/gizlilik`teki YouTube + Limited Use bölümü
+        hazır, #117);
       - YouTube API denetimi: kota (~6 yükleme/gün) ve denetimsiz projelerin
         videolarını Google'ın sonradan gizliye kilitleme riski;
       - TikTok geliştirici başvurusu, sonra V13d.
-      YouTube'a dikey çevirme (ffmpeg, beyaz bant) kodda; Vercel'de ilk
-      kare video yüklemesinde süre ve `.dikey.mp4` kopyası kontrol edilmeli.
+      YouTube'a dikey çevirme (#117) canlıda doğrulandı: 2026-12-07 23:12'den
+      beri yüklemeler 1080×1920, beyaz bantlı, kategori Eğitim + etiketli.
+      Üretilmiş başlığı olmayan eski caption'lardan türetilen başlık 100.
+      karakterde kelime ortasından kesiliyordu (2026-12-08'de iki Short);
+      artık cümle sınırında kısaltılıyor. O iki videonun başlığı YouTube
+      Studio'dan elle düzeltilmeli: `KuLzLnCWGaM`, `D1yrWrTkgrc`.
       Bilinçli olarak bırakılanlar:
       - Kuyruk ekranındaki "Bugün" planı ve arşivin "~N günde biter" tahmini;
       - TikTok bağlama (V13d; kart "Yakında" gösteriyor);
