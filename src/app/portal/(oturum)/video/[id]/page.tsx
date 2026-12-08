@@ -15,6 +15,7 @@ import { calendarDaysUntil, deletionLabel, videoStaysLabel } from "@/lib/retenti
 import { publicationLabel } from "@/lib/portal-format";
 import { videoTitle, youtubeVideoUrl } from "@/lib/youtube";
 import { YoutubeTitleField } from "@/components/portal/youtube-title-field";
+import { CopyCaptionButton } from "@/components/portal/copy-caption-button";
 import { archiveDeletable } from "@/lib/portal-archive";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,11 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
   // V13c: YouTube başlığı, YouTube'a yükleme başlamadan düzenlenebilir —
   // kanal bağlı ve çalışıyorsa (aksi hâlde başlığın gideceği yer yok).
   const youtubePub = detail.publications.find((pub) => pub.platform === "youtube");
+  // V13d: taslak açıklamasız gidiyor; gönderilmiş ya da yoldaysa kopyalama düğmesi.
+  const tiktokPub = detail.publications.find((pub) => pub.platform === "tiktok");
+  const showCopy =
+    Boolean(detail.caption.trim()) &&
+    (tiktokPub?.status === "published" || tiktokPub?.status === "claimed" || tiktokPub?.status === "uploading");
   const titleEditable =
     activeOthers.includes("youtube") &&
     (detail.status === "pending" || detail.status === "approved") &&
@@ -202,12 +208,15 @@ export default async function PortalVideoPage({ params }: { params: Promise<{ id
                       <IconExternal size={16} />
                     </a>
                   ) : (
-                    <span className="p-set-sub">{publicationLabel(pub.status, pub.publishedAt)}</span>
+                    <span className="p-set-sub">
+                      {publicationLabel(pub.status, pub.publishedAt, pub.platform === "tiktok" ? "tiktok" : "youtube")}
+                    </span>
                   )}
                 </div>
               ))}
             </div>
             )}
+            {showCopy && <CopyCaptionButton caption={detail.caption} />}
             {titleEditable ? (
               <YoutubeTitleField
                 id={detail.id}

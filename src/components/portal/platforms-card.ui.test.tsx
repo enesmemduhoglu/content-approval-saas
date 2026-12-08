@@ -86,4 +86,29 @@ describe("PlatformsCard", () => {
     render(<PlatformsCard initial={[youtube()]} notice="bagli" />);
     expect(screen.getByRole("status").textContent).toContain("bağlandı");
   });
+
+  // V13d — TikTok bağlanabilir; taslak modu ve 5 taslak sınırı kartta söylenir.
+  it("TikTok yapılandırılmışsa bağla düğmesi ve taslak açıklaması", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "x" }), { status: 503 }));
+    render(<PlatformsCard initial={[{ ...tiktok, configured: true, connectable: true }]} notice={null} />);
+    expect(screen.getByText(/gelen kutuna taslak olarak gider/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "TikTok'u bağla" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/portal/channels/tiktok/connect", { method: "POST" }));
+  });
+
+  it("bağlı TikTok: 5 taslak sınırını anlatır", () => {
+    render(
+      <PlatformsCard
+        initial={[{ ...tiktok, configured: true, connectable: true, status: "connected", displayName: "furkan", maxSlots: 5 }]}
+        notice={null}
+      />
+    );
+    expect(screen.getByText("Bağlı · furkan")).toBeTruthy();
+    expect(screen.getByText(/en fazla 5 taslağa/)).toBeTruthy();
+  });
+
+  it("TikTok dönüşünün sonucu TikTok diliyle; izin kapatılmışsa ne yapılacağını söyler", () => {
+    render(<PlatformsCard initial={[tiktok]} notice="izin" noticePlatform="tiktok" />);
+    expect(screen.getByRole("status").textContent).toContain("video yükleme");
+  });
 });

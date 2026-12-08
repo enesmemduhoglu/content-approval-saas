@@ -202,15 +202,21 @@ yayın kilidi, kurtarma) **taşınmaz**.
   bucket'ı açmayı ya da bir proxy'yi gerektirir. `FILE_UPLOAD` YouTube'daki
   akıtma deseninin aynısı. *Uygulamadan önce güncel dokümandan
   doğrulanmalı.*
-- **Durum:** ~~yayın sonucu TikTok webhook'u ile alınır~~ — 2026-12-08
-  dokümanı: webhook olayları Content Posting'i KAPSAMIYOR (yalnız
-  `authorization.removed` işimize yarar). Sonuç `POST /v2/post/publish/status/fetch/`
-  ile alınır; sürekli yoklama değil (Neon, K32), Reels takibindeki gibi
-  tek seferlik gecikmeli QStash mesajı.
+- **Durum:** sonuç `POST /v2/post/publish/status/fetch/` ile alınır
+  (`SEND_TO_USER_INBOX` / `PUBLISH_COMPLETE` = gönderildi); sürekli yoklama
+  değil (Neon, K32): baytlar bitince işçi kendine 60 sn gecikmeli tek
+  QStash mesajı bırakır. `post.publish.*` webhook'ları da var ama imza
+  doğrulamalı ayrı bir uç ister — V13d'de yok.
 - **Token:** ~~access 24 saat, refresh ~365 gün~~ — access **2 saat**,
   refresh **180 gün** ve **her yenilemede refresh token DEĞİŞİR** (eskisi
-  ölür). İki eşzamanlı yenileme kanalı koparır: yenileme müşteri kilidiyle
-  ya da koşullu UPDATE ile yazılmalı. Şifreli olarak `ClientChannel`'da.
+  ölür). İki eşzamanlı yenileme kanalı koparır: yenileme müşteri başına
+  danışma kilidinde (`channels.ts > tiktokAccessToken`). Refresh token'ın
+  180 günü YENİLEMEYLE UZAMIYOR ("valid for 180 days after the initial
+  issuance"): hesap 6 ayda bir yeniden bağlanmalı; süre dolunca
+  `invalid_grant` → kanal kopuk, bildirim. Önceden uyarı kolon ister (kapsam dışı).
+- **Açıklama metni:** `inbox/video/init` caption ALMIYOR; taslak açıklamasız
+  gelir. Taslak gelen kutusuna düşünce push (`tiktokDraftPush`) müşteriyi
+  video detayındaki "Açıklamayı kopyala" düğmesine götürür.
 - **Taslak sınırı:** 24 saatte en fazla **5 bekleyen taslak**
   (`spam_risk_too_many_pending_share`). Müşteri taslakları açmazsa yükleme
   durur: 403'te slot boş geçer, video harcanmaz.
@@ -227,6 +233,27 @@ yayın kilidi, kurtarma) **taşınmaz**.
 - Başvuru için `/kullanim-sartlari` ve `/gizlilik`te TikTok bölümü
   2026-12-08'de yazıldı; metin yalnız `user.info.basic` + `video.upload` ve
   taslak modunu taahhüt ediyor.
+- **İnceleme formu** (production, "Explain how each product and scope
+  works"): demo videosu olmadan kaydedilmiyor, metin kayboldu. Gönderirken:
+
+  > Video Kuyruğu is a web app (portal.enesmemduhoglu.tech) where an English
+  > teacher uploads short educational videos, edits their captions, and
+  > chooses posting days and times for each platform. Login Kit +
+  > user.info.basic: in Settings > Platforms the creator taps "Connect
+  > TikTok" and authorizes the app. We read only the open_id and display
+  > name, to show "Connected · <name>" in the portal and to know which
+  > account receives the videos. Content Posting API + video.upload: at each
+  > time slot the creator chose, our server uploads the next scheduled video
+  > (FILE_UPLOAD) to the creator's TikTok inbox as a draft. The creator then
+  > opens the TikTok app, reviews the caption, privacy and interaction
+  > settings, and posts it themselves. We never post directly (Direct Post
+  > is off) and never read other videos, followers or messages. Refresh
+  > tokens are stored encrypted; disconnecting in the portal revokes access.
+
+  Demo videosu sandbox'ta, `portal.enesmemduhoglu.tech` üzerinde: Ayarlar →
+  TikTok'u bağla → TikTok onay ekranı (iki kapsam görünür) → "Bağlı · ad" →
+  saat seç → slotta taslak TikTok gelen kutusunda → portalda "Açıklamayı
+  kopyala" → TikTok'ta yapıştır ve paylaş.
 
 ## 9. Slotlar ve uyanma (Neon)
 - Her slot bir `QueueWake`. Aynı ana düşen slotlar tek mesajı paylaşır

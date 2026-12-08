@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { PlatformView } from "@/lib/portal-platforms";
+import type { ChannelPlatform } from "@/lib/channels";
 import { DAY_PRESETS, WEEKDAYS, dayCountLabel, presetFor } from "@/lib/portal-format";
 import { IconClose } from "@/components/portal/icons";
 import { sortSlots, suggestSlot } from "@/components/portal/settings-form";
@@ -21,29 +22,62 @@ import { sortSlots, suggestSlot } from "@/components/portal/settings-form";
  * kalktı: gün ya da saat seçilmemişse platform kapalı. Instagram formundaki
  * "en az bir gün" bekçisi burada YOK — boş seçim tam da kapatmanın yolu.
  *
- * Bağlama: sunucu Google'ın onay adresini döner, tarayıcı oraya gider; dönüşte
- * sayfa `?kanal=youtube&durum=...` ile açılır ve sonucu üstte söyler.
+ * Bağlama: sunucu sağlayıcının onay adresini döner, tarayıcı oraya gider;
+ * dönüşte sayfa `?kanal=youtube|tiktok&durum=...` ile açılır ve sonucu üstte
+ * söyler.
  */
 
-export type ConnectNotice = "bagli" | "iptal" | "hata" | "gecersiz" | "hesap" | null;
+export type ConnectNotice = "bagli" | "iptal" | "hata" | "gecersiz" | "hesap" | "izin" | null;
 
-const NOTICE_TEXT: Record<Exclude<ConnectNotice, null>, { ok: boolean; text: string }> = {
-  bagli: { ok: true, text: "YouTube kanalın bağlandı. Saatlerini seçip kaydet." },
-  iptal: { ok: false, text: "Google ekranında vazgeçildi; kanal bağlanmadı." },
-  hata: { ok: false, text: "YouTube bağlanamadı. Biraz sonra yeniden dene." },
-  gecersiz: { ok: false, text: "Bağlantı isteğinin süresi dolmuş. Yeniden \"YouTube'u bağla\"ya bas." },
-  hesap: { ok: false, text: "Bu bağlantı başka bir hesapla başlatılmış; kanal bağlanmadı." },
+const NOTICE_TEXT: Record<ChannelPlatform, Record<Exclude<ConnectNotice, null>, { ok: boolean; text: string }>> = {
+  youtube: {
+    bagli: { ok: true, text: "YouTube kanalın bağlandı. Saatlerini seçip kaydet." },
+    iptal: { ok: false, text: "Google ekranında vazgeçildi; kanal bağlanmadı." },
+    hata: { ok: false, text: "YouTube bağlanamadı. Biraz sonra yeniden dene." },
+    gecersiz: { ok: false, text: "Bağlantı isteğinin süresi dolmuş. Yeniden \"YouTube'u bağla\"ya bas." },
+    hesap: { ok: false, text: "Bu bağlantı başka bir hesapla başlatılmış; kanal bağlanmadı." },
+    izin: { ok: false, text: "Google ekranında gereken izin verilmedi; kanal bağlanmadı." },
+  },
+  tiktok: {
+    bagli: { ok: true, text: "TikTok hesabın bağlandı. Saatlerini seçip kaydet." },
+    iptal: { ok: false, text: "TikTok ekranında vazgeçildi; hesap bağlanmadı." },
+    hata: { ok: false, text: "TikTok bağlanamadı. Biraz sonra yeniden dene." },
+    gecersiz: { ok: false, text: "Bağlantı isteğinin süresi dolmuş. Yeniden \"TikTok'u bağla\"ya bas." },
+    hesap: { ok: false, text: "Bu bağlantı başka bir hesapla başlatılmış; hesap bağlanmadı." },
+    // TikTok onay ekranında izinler tek tek kapatılabiliyor.
+    izin: {
+      ok: false,
+      text: "TikTok ekranında \"video yükleme\" izni kapatılmış; hesap bağlanmadı. Yeniden bağlarken o izni açık bırak.",
+    },
+  },
 };
 
-export function PlatformsCard({ initial, notice }: { initial: PlatformView[]; notice: ConnectNotice }) {
+/** Sağlayıcıya göre bağlama açıklaması: TikTok'ta video taslak olarak gider. */
+const CONNECT_HINT: Record<ChannelPlatform, string> = {
+  youtube:
+    "Kanalını bağladığında arşiv ve yeni videolar YouTube Shorts'a da gider. Google'da hangi kanalı seçeceğini sen belirlersin.",
+  tiktok:
+    "Hesabını bağladığında videolar seçtiğin saatlerde TikTok gelen kutuna taslak olarak gider. Açıklamayı portaldan kopyalayıp TikTok'ta sen yayınlarsın.",
+};
+
+export function PlatformsCard({
+  initial,
+  notice,
+  noticePlatform = "youtube",
+}: {
+  initial: PlatformView[];
+  notice: ConnectNotice;
+  noticePlatform?: ChannelPlatform;
+}) {
+  const noticeText = notice ? NOTICE_TEXT[noticePlatform][notice] : null;
   return (
     <section className="p-set" aria-labelledby="ayar-platformlar">
       <h2 className="p-kicker p-kicker--accent" id="ayar-platformlar">
         PLATFORMLAR
       </h2>
-      {notice && (
-        <p className={`p-note ${NOTICE_TEXT[notice].ok ? "p-note--ok" : "p-note--warn"}`} role="status">
-          {NOTICE_TEXT[notice].text}
+      {noticeText && (
+        <p className={`p-note ${noticeText.ok ? "p-note--ok" : "p-note--warn"}`} role="status">
+          {noticeText.text}
         </p>
       )}
       {initial.map((view) => (
@@ -151,7 +185,7 @@ function PlatformRow({ initial }: { initial: PlatformView }) {
           <p className="p-set-sub">
             {initial.status === "revoked"
               ? "İzin geri alınmış ya da süresi dolmuş. Videolar harcanmadı; yeniden bağlayınca kaldığı yerden sürer."
-              : "Kanalını bağladığında arşiv ve yeni videolar YouTube Shorts'a da gider. Google'da hangi kanalı seçeceğini sen belirlersin."}
+              : CONNECT_HINT[initial.platform]}
           </p>
           <button type="button" className="p-btn p-btn--primary p-btn--block" disabled={busy} onClick={connect}>
             {initial.status === "revoked" ? "Yeniden bağla" : `${initial.label}'u bağla`}
@@ -247,6 +281,8 @@ function PlatformRow({ initial }: { initial: PlatformView }) {
 
           <p className="p-set-sub">
             Günde en fazla {initial.maxSlots} video, saatler arası en az 30 dakika.
+            {initial.platform === "tiktok" &&
+              " TikTok, yayınlanmamış en fazla 5 taslağa izin veriyor: taslakları açıp paylaştıkça yenileri gelir."}
           </p>
           <div className="p-platform-actions">
             <button type="button" className="p-btn p-btn--primary" disabled={busy} onClick={save}>

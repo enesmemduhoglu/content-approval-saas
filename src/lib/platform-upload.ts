@@ -2,7 +2,7 @@ import type { Platform, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { tryDecryptSecret } from "@/lib/crypto";
 import { notifyAgencyTeam } from "@/lib/agency-notify";
-import { markChannelRevoked, PLATFORM_LABEL, type ChannelPlatform } from "@/lib/channels";
+import { markChannelRevoked, PLATFORM_LABEL, tiktokAccessToken, type ChannelPlatform } from "@/lib/channels";
 import { MAX_PUBLICATION_ATTEMPTS } from "@/lib/platform-pick";
 import { enqueuePlatformUpload } from "@/lib/qstash";
 import { finishSlotRun } from "@/lib/queue-db";
@@ -21,6 +21,16 @@ import {
   type UploadProgress,
 } from "@/lib/youtube";
 import { youtubeSourceKey } from "@/lib/video-vertical";
+import {
+  TikTokError,
+  chunkPlan,
+  chunkRange,
+  fetchPostStatus,
+  initInboxUpload,
+  putChunk,
+} from "@/lib/tiktok";
+import { notifyClientUsers } from "@/lib/push";
+import { tiktokDraftPush } from "@/lib/push-messages";
 
 /**
  * V13b (K37) — YouTube'a yükleme işçisi. Tick slotta videoyu seçip
@@ -56,6 +66,13 @@ export const CONVERT_BUDGET_MS = 180_000;
 export const STALE_UPLOADING_MS = 6 * 60_000;
 /** `claimed` bu kadar bekliyorsa QStash mesajı kaybolmuş sayılır. */
 export const STALE_CLAIMED_MS = 2 * 60_000;
+/**
+ * V13d — TikTok baytları aldıktan sonra taslağı işleyip gelen kutusuna
+ * bırakıyor (512 MB'a kadar yarım dakikadan az). Sonuç bu kadar sonra sorulur.
+ */
+export const TIKTOK_STATUS_DELAY_S = 60;
+/** Slottan bu kadar sonra hâlâ "işleniyor" diyen gönderim takılmış sayılır. */
+export const TIKTOK_CONFIRM_TIMEOUT_MS = 60 * 60_000;
 
 export type UploadOutcome =
   | "published"
@@ -75,6 +92,11 @@ type Publication = Prisma.PostPublicationGetPayload<{
   };
 }>;
 
+/** Hata metni sınıfı fark etmeksizin sırsız: iki sağlayıcının hatası da yalnızca durum + kod taşır. */
+function safeMessage(error: unknown): string {
+  return error instanceof YouTubeError || error instanceof TikTokError ? error.message : (error as Error).name;
+}
+
 export async function runPlatformUpload(
   publicationId: string,
   clock: () => number = Date.now
@@ -85,10 +107,7 @@ export async function runPlatformUpload(
   } catch (error) {
     // DB koptu ya da beklenmeyen bir şey: satır olduğu yerde kalır, süpürücü
     // bayat `uploading`i `claimed`a çeker. QStash'in kendi tekrarı da gelir.
-    console.error(
-      `[platform-upload] ${publicationId} beklenmedik hata:`,
-      error instanceof YouTubeError ? error.message : (error as Error).name
-    );
+    console.error(`[platform-upload] ${publicationId} beklenmedik hata:`, safeMessage(error));
     return "retry";
   }
 }
@@ -118,10 +137,8 @@ async function runInner(id: string, startedAt: number, clock: () => number): Pro
       client: { select: { name: true, agencyId: true, agency: { select: { email: true } } } },
     },
   });
-  if (pub.platform !== "youtube") {
-    // TikTok işçisi V13d'de; o zamana kadar seçilen video havuza döner.
-    return release(pub, "Bu platforma yükleme henüz yok");
-  }
+  if (pub.platform === "tiktok") return runTiktok(pub, startedAt, clock);
+  if (pub.platform !== "youtube") return release(pub, "Bu platforma yükleme yok");
 
   const channel = await db.clientChannel.findUnique({
     where: { clientId_platform: { clientId: pub.clientId, platform: "youtube" } },
@@ -224,6 +241,158 @@ async function runInner(id: string, startedAt: number, clock: () => number): Pro
     if (error.kind === "permanent") return failPermanent(pub, error.message);
     return retryOrFail(pub, error.message);
   }
+}
+
+// ─── TikTok (V13d) ─────────────────────────────────────────────────────────
+
+/**
+ * TikTok taslak gönderimi. YouTube'dan farkı: sonuç senkron gelmiyor —
+ * baytlar bittikten sonra TikTok taslağı işleyip gelen kutusuna bırakıyor.
+ * İşçi bu yüzden iki kez koşar: (1) gönderimi açar ve baytları yollar,
+ * kendine `TIKTOK_STATUS_DELAY_S` sonrası için mesaj bırakır; (2) durumu
+ * sorar ve `published` yazar. Sürekli yoklama yok (Neon, K32).
+ *
+ * Satırdaki işaretler:
+ *   • `externalId` (publish_id) baytlardan ÖNCE yazılır: ölen deneme yeniden
+ *     başlarsa önce "o gönderim ne oldu" diye sorulur — taslak zaten gittiyse
+ *     ikinci bir taslak açılmaz.
+ *   • `uploadUri` = TikTok'un `upload_url`i; baytlar bitince `null`a çekilir.
+ *     `externalId` dolu + `uploadUri` boş = "baytlar gitti, sonuç bekleniyor".
+ *     `uploadUri` doluysa yükleme yarıda kalmıştır: tamamlanmamış gönderim
+ *     taslağa dönüşmez (`upload_url` 1 saatte ölür), yenisi açılır.
+ */
+async function runTiktok(pub: Publication, startedAt: number, clock: () => number): Promise<UploadOutcome> {
+  const bytesSent = pub.externalId !== null && pub.uploadUri === null;
+  const access = await tiktokAccessToken(pub.clientId);
+  if (!access.ok) {
+    // Baytlar TikTok'a ulaştıysa taslak büyük ihtimalle gelen kutusunda;
+    // videoyu havuza döndürmek, yeniden bağlanınca ikinci taslak demekti.
+    if (bytesSent) return markTiktokDelivered(pub, clock, { notify: false });
+    return release(
+      pub,
+      access.reason === "revoked" ? "TikTok izni geri alınmış — video harcanmadı" : "TikTok bağlı değil — video harcanmadı"
+    );
+  }
+  const accessToken = access.accessToken;
+
+  try {
+    if (pub.externalId) {
+      const status = await fetchPostStatus(accessToken, pub.externalId);
+      if (status.state === "delivered") return markTiktokDelivered(pub, clock, { notify: true });
+      if (status.state === "failed") {
+        // Başarısız gönderim bir daha tamamlanmaz; yeniden denemede yenisi açılsın.
+        await db.postPublication.updateMany({
+          where: { id: pub.id, status: "uploading" },
+          data: { externalId: null, uploadUri: null },
+        });
+        return handleTiktokError(pub, status.error);
+      }
+      if (bytesSent) {
+        if (clock() - pub.slotAt.getTime() > TIKTOK_CONFIRM_TIMEOUT_MS) {
+          await db.postPublication.updateMany({
+            where: { id: pub.id, status: "uploading" },
+            data: { externalId: null, uploadUri: null },
+          });
+          return retryOrFail(pub, "TikTok gönderimi bir saatte tamamlanmadı");
+        }
+        return scheduleTiktokCheck(pub.id);
+      }
+      // Yarıda kalmış yükleme: aşağıda yenisi açılır.
+    }
+
+    if (!pub.post.videoKey) return failPermanent(pub, "Videonun dosyası artık yok");
+    // Kare video YouTube'daki gibi beyaz bantlı dikey kopyasıyla gider
+    // (kopya varsa yeniden kodlanmaz; TikTok'ta da 9:16 tam ekran).
+    const source = await youtubeSourceKey(pub.post.videoKey, {
+      resume: false,
+      timeoutMs: Math.max(30_000, CONVERT_BUDGET_MS - (clock() - startedAt)),
+    });
+    const head = await headObject(source.key);
+    if (!head || head.size <= 0) return failPermanent(pub, "Videonun dosyası bulunamadı");
+    const size = head.size;
+    const plan = chunkPlan(size);
+    const contentType = head.contentType?.startsWith("video/") ? head.contentType : "video/mp4";
+
+    const { publishId, uploadUrl } = await initInboxUpload({ accessToken, size, plan });
+    // Baytlardan ÖNCE (mükerrer taslak koruması, yukarıdaki not).
+    await db.postPublication.updateMany({
+      where: { id: pub.id, status: "uploading" },
+      data: { externalId: publishId, uploadUri: uploadUrl },
+    });
+
+    for (let index = 0; index < plan.totalChunks; index += 1) {
+      if (clock() - startedAt > UPLOAD_DEADLINE_MS) {
+        // TikTok yarım yüklemeyi kaldığı yerden sürdürmeyi belgelemiyor;
+        // devam çağrısı bu gönderimi bırakıp yenisini açar (videolar küçük,
+        // bu dal pratikte yalnız çok yavaş bir R2 okumasında çalışır).
+        await db.postPublication.updateMany({ where: { id: pub.id, status: "uploading" }, data: { status: "claimed" } });
+        await enqueuePlatformUpload(pub.id);
+        return "continue";
+      }
+      const { start, end } = chunkRange(plan, index, size);
+      const bytes = await getObjectRange(source.key, start, end);
+      await putChunk({ uploadUrl, bytes, start, size, contentType });
+      // Canlılık: süpürücü bu denemeyi ölü sanmasın.
+      await db.postPublication.updateMany({ where: { id: pub.id, status: "uploading" }, data: { error: null } });
+    }
+
+    // Baytlar gitti: işaret `uploadUri = null`, sonuç bir dakika sonra sorulur.
+    await db.postPublication.updateMany({
+      where: { id: pub.id, status: "uploading" },
+      data: { uploadUri: null },
+    });
+    return scheduleTiktokCheck(pub.id);
+  } catch (error) {
+    if (!(error instanceof TikTokError)) throw error;
+    return handleTiktokError(pub, error);
+  }
+}
+
+/** Durum sorusunu sonraya bırak: sırayı bırakır ki süpürücü de yeniden atabilsin. */
+async function scheduleTiktokCheck(id: string): Promise<UploadOutcome> {
+  await db.postPublication.updateMany({ where: { id, status: "uploading" }, data: { status: "claimed" } });
+  // Atılamazsa satır `claimed` kalır; süpürücü 2 dk sonra yeniden atar.
+  await enqueuePlatformUpload(id, { delaySeconds: TIKTOK_STATUS_DELAY_S });
+  return "continue";
+}
+
+async function markTiktokDelivered(
+  pub: Publication,
+  clock: () => number,
+  opts: { notify: boolean }
+): Promise<UploadOutcome> {
+  const published = await db.postPublication.updateMany({
+    where: { id: pub.id, status: "uploading" },
+    data: { status: "published", publishedAt: new Date(clock()), uploadUri: null, error: null },
+  });
+  if (published.count === 1) {
+    await finishSlot(pub, { outcome: "published" });
+    // Taslak açıklamasız geliyor; bildirim müşteriyi kopyalama ekranına götürür.
+    if (opts.notify) await notifyClientUsers(pub.clientId, tiktokDraftPush({ postId: pub.postId, caption: pub.post.caption }));
+  }
+  return "published";
+}
+
+async function handleTiktokError(pub: Publication, error: TikTokError): Promise<UploadOutcome> {
+  if (error.kind === "auth") {
+    await markChannelRevoked(pub.clientId, "tiktok");
+    return release(pub, "TikTok izni geri alınmış — video harcanmadı");
+  }
+  if (error.kind === "quota") {
+    // Hesap düzeyinde ret (5 taslak sınırı, gönderim yasağı): sıradaki video da
+    // aynı cevabı alırdı. Video harcanmaz (deneme sayılmaz), sonra yeniden aday.
+    await db.postPublication.updateMany({
+      where: { id: pub.id, status: "uploading" },
+      data: { status: "failed", error: error.message, externalId: null, uploadUri: null },
+    });
+    await finishSlot(pub, {
+      outcome: "empty",
+      detail: "TikTok yeni taslak kabul etmedi (bekleyen taslak sınırı) — video harcanmadı",
+    });
+    return "quota";
+  }
+  if (error.kind === "permanent") return failPermanent(pub, error.message);
+  return retryOrFail(pub, error.message);
 }
 
 /** Seçimi geri al: satır silinir, video havuza döner. */

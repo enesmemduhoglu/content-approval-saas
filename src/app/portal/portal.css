@@ -2873,3 +2873,10 @@ body:has(.portal-root) {
   pointer-events: none;
   transition: opacity 0.15s ease;
 }
+
+/* V13d — TikTok taslağı açıklamasız gelir; video detayında kopyala düğmesi. */
+.p-copy-caption {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}

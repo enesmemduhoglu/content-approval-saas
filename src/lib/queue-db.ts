@@ -284,6 +284,27 @@ export function countPlatformUploads(platform: Platform, from: Date, to: Date): 
 }
 
 /**
+ * V13d — bir müşterinin bir platforma `[from, to)` slotlarında ayrılmış ya
+ * da gönderilmiş videoları. TikTok'un 5 taslak sınırı HESAP başına (YouTube
+ * kotası proje başına — `countPlatformUploads`).
+ */
+export function countClientPlatformUploads(
+  clientId: string,
+  platform: Platform,
+  from: Date,
+  to: Date
+): Promise<number> {
+  return db.postPublication.count({
+    where: {
+      clientId,
+      platform,
+      status: { in: ["claimed", "uploading", "published"] },
+      slotAt: { gte: from, lt: to },
+    },
+  });
+}
+
+/**
  * V13 — `pickForPlatform`in adayları: kuyruktaki videolar ve arşiv, her
  * platformdaki yayın kayıtlarıyla. Dosyası silinmiş, çıkmış video baştan
  * elenir (tekrar adayı olamaz) — yoksa geçmişteki yüzlerce yayın her slotta

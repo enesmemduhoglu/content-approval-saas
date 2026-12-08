@@ -14,6 +14,15 @@ import {
   revokeToken,
   youtubeConfigured,
 } from "@/lib/youtube";
+import {
+  TikTokError,
+  exchangeTiktokCode,
+  fetchTiktokUser,
+  refreshTiktokTokens,
+  revokeTiktokToken,
+  tiktokAuthorizationUrl,
+  tiktokConfigured,
+} from "@/lib/tiktok";
 
 /**
  * V13b (K37) — müşterinin YouTube/TikTok hesabını portaldan bağlaması.
@@ -28,7 +37,6 @@ import {
  * müşteriyi gösteriyorsa bağlama reddedilir (route).
  */
 
-/** Şimdilik yalnız YouTube; TikTok V13d'de. */
 export type ChannelPlatform = Extract<Platform, "youtube" | "tiktok">;
 
 export const PLATFORM_LABEL: Record<ChannelPlatform, string> = {
@@ -39,12 +47,12 @@ export const PLATFORM_LABEL: Record<ChannelPlatform, string> = {
 const STATE_TTL_MS = 10 * 60 * 1000;
 
 /** URL parçasından desteklenen platform; desteklenmiyorsa null. */
-export function connectablePlatform(value: string): "youtube" | null {
-  return value === "youtube" ? "youtube" : null;
+export function connectablePlatform(value: string): ChannelPlatform | null {
+  return value === "youtube" || value === "tiktok" ? value : null;
 }
 
 export function platformConfigured(platform: ChannelPlatform): boolean {
-  return platform === "youtube" ? youtubeConfigured() : false;
+  return platform === "youtube" ? youtubeConfigured() : tiktokConfigured();
 }
 
 export function redirectUri(platform: ChannelPlatform): string | null {
@@ -63,12 +71,14 @@ function hashState(state: string): string {
  */
 export async function startConnect(
   clientId: string,
-  platform: "youtube",
+  platform: ChannelPlatform,
   now: Date = new Date()
 ): Promise<string> {
   const callback = redirectUri(platform);
   if (!callback) throw new Error("APP_URL tanımlı değil");
   const state = randomBytes(32).toString("base64url");
+  // TikTok'un web Login Kit'i PKCE kullanmıyor; verifier yine üretilip
+  // saklanıyor (kolon zorunlu) ama TikTok'a gitmiyor — koruma `state`te.
   const { verifier, challenge } = createPkce();
   await db.oAuthState.deleteMany({ where: { expiresAt: { lt: now } } });
   await db.oAuthState.create({
@@ -80,7 +90,9 @@ export async function startConnect(
       expiresAt: new Date(now.getTime() + STATE_TTL_MS),
     },
   });
-  return authorizationUrl({ state, challenge, redirectUri: callback });
+  return platform === "youtube"
+    ? authorizationUrl({ state, challenge, redirectUri: callback })
+    : tiktokAuthorizationUrl({ state, redirectUri: callback });
 }
 
 /** `state`i tüketir; geçersiz, süresi geçmiş ya da zaten kullanılmışsa null. */
@@ -128,6 +140,108 @@ export async function completeYoutubeConnect(input: {
 }
 
 /**
+ * V13d — TikTok dönüşü. Kapsamlar TikTok'ta tek tek kapatılabiliyor: müşteri
+ * `video.upload`u kapatıp onaylarsa bağlantı işe yaramaz, kaydedilmez
+ * (`TikTokError("permanent")` → route "izin eksik" der).
+ */
+export async function completeTiktokConnect(input: {
+  clientId: string;
+  code: string;
+}): Promise<{ displayName: string }> {
+  const callback = redirectUri("tiktok");
+  if (!callback) throw new Error("APP_URL tanımlı değil");
+  const tokens = await exchangeTiktokCode({ code: input.code, redirectUri: callback });
+  if (!tokens.scopes.includes("video.upload")) {
+    await revokeTiktokToken(tokens.accessToken);
+    throw new TikTokError("permanent", "TikTok bağlama: video.upload izni verilmedi");
+  }
+  // Görünen ad yalnız portaldaki "Bağlı · ad" için; okunamazsa bağlama düşmez.
+  const user = await fetchTiktokUser(tokens.accessToken).catch(() => ({ openId: null, displayName: null }));
+  const displayName = user.displayName ?? "TikTok hesabı";
+  const data = {
+    refreshToken: encryptSecret(tokens.refreshToken),
+    externalAccountId: tokens.openId ?? user.openId,
+    displayName,
+    status: "connected" as const,
+    connectedAt: new Date(),
+    revokedAt: null,
+  };
+  await db.clientChannel.upsert({
+    where: { clientId_platform: { clientId: input.clientId, platform: "tiktok" } },
+    create: { clientId: input.clientId, platform: "tiktok", ...data },
+    update: data,
+  });
+  return { displayName };
+}
+
+export type TiktokAccess =
+  | { ok: true; accessToken: string }
+  | { ok: false; reason: "not_connected" | "revoked" };
+
+/**
+ * V13d — TikTok erişim token'ı. TikTok refresh token'ı HER yenilemede
+ * değiştiriyor ve eskisini öldürüyor: aynı müşteri için iki eşzamanlı
+ * yenilemeden ikincisi `invalid_grant` alıp sağlam kanalı "kopuk" sayardı.
+ * Bu yüzden oku → yenile → yaz müşteri başına danışma kilidinin içinde
+ * (kilit anahtarı video seçim kilidinden ayrı: biri ötekini beklemesin).
+ *
+ * Yenileme TikTok'ta başarılı olup yeni token DB'ye yazılamazsa kanal bir
+ * sonraki yenilemede ölür (eskisi geçersiz). Yazma bu yüzden bir kez de
+ * işlemin DIŞINDA, taze bağlantıyla denenir.
+ *
+ * `auth` hatası kanalı kopuk işaretler (bildirim bir kez); başka hatalar
+ * çağırana gider (geçici sayılır).
+ */
+export async function tiktokAccessToken(
+  clientId: string,
+  opts: { markRevoked?: boolean } = {}
+): Promise<TiktokAccess> {
+  // Kutu: işlemin içinde atanıp `catch`te okunuyor (TS geri çağrıdaki atamayı izlemez).
+  const pending: { rotated: { refreshToken: string } | null } = { rotated: null };
+  try {
+    const result = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`tiktok-token:${clientId}`}))`;
+        const channel = await tx.clientChannel.findUnique({
+          where: { clientId_platform: { clientId, platform: "tiktok" } },
+          select: { status: true, refreshToken: true },
+        });
+        const current =
+          channel?.status === "connected" && channel.refreshToken ? tryDecryptSecret(channel.refreshToken) : null;
+        if (!current) return { ok: false as const, reason: "not_connected" as const };
+        const tokens = await refreshTiktokTokens(current);
+        pending.rotated = { refreshToken: encryptSecret(tokens.refreshToken) };
+        await tx.clientChannel.updateMany({
+          where: { clientId, platform: "tiktok", status: "connected" },
+          data: pending.rotated,
+        });
+        pending.rotated = null;
+        return { ok: true as const, accessToken: tokens.accessToken };
+      },
+      // Kilit beklemesi + TikTok'a bir HTTP isteği; Prisma'nın 5 sn'si dar.
+      { timeout: 20_000, maxWait: 10_000 }
+    );
+    return result;
+  } catch (error) {
+    if (pending.rotated) await saveRotatedToken(clientId, pending.rotated);
+    if (error instanceof TikTokError && error.kind === "auth") {
+      if (opts.markRevoked !== false) await markChannelRevoked(clientId, "tiktok");
+      return { ok: false, reason: "revoked" };
+    }
+    throw error;
+  }
+}
+
+async function saveRotatedToken(clientId: string, data: { refreshToken: string }): Promise<void> {
+  try {
+    await db.clientChannel.updateMany({ where: { clientId, platform: "tiktok", status: "connected" }, data });
+  } catch (error) {
+    // Kanal bir sonraki yenilemede kopacak; müşteri yeniden bağlamalı.
+    console.error("[channels] TikTok yeni refresh token yazılamadı:", (error as Error).name);
+  }
+}
+
+/**
  * Müşteri bağlantıyı kendisi keser. Token silinir, Google tarafındaki izin
  * de düşürülmeye çalışılır (başarısızlığı akışı durdurmaz). Yolda olan
  * yükleme bir sonraki adımında "bağlı değil" görür ve videoyu havuza bırakır.
@@ -138,12 +252,19 @@ export async function disconnectChannel(clientId: string, platform: ChannelPlatf
     select: { refreshToken: true },
   });
   if (!channel) return false;
+  // TikTok'un iptal ucu refresh değil ACCESS token istiyor: kesmeden önce bir
+  // tane alınır (kilitli yol). Alınamazsa yerel kesme yine yapılır.
+  const tiktokAccess =
+    platform === "tiktok"
+      ? await tiktokAccessToken(clientId, { markRevoked: false }).catch(() => null)
+      : null;
   await db.clientChannel.updateMany({
     where: { clientId, platform },
     data: { status: "revoked", refreshToken: null, revokedAt: new Date() },
   });
   const token = channel.refreshToken ? tryDecryptSecret(channel.refreshToken) : null;
   if (token && platform === "youtube") await revokeToken(token);
+  if (tiktokAccess?.ok) await revokeTiktokToken(tiktokAccess.accessToken);
   return true;
 }
 
