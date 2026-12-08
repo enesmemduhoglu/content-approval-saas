@@ -20,7 +20,8 @@ export type CaptionDraft = {
   /**
    * V13b — YouTube Shorts başlığı (≤ 100, `<`/`>` yok). Eski çıktıda (ya da
    * şemayı atlayan bir yanıtta) yoksa ret değil `null`: başlık yükleme anında
-   * caption'ın ilk satırından türetilir (`youtube.ts > videoTitle`).
+   * caption'ın ilk satırından, cümle sınırında kısaltılarak türetilir
+   * (`youtube.ts > videoTitle`).
    */
   youtubeBaslik: string | null;
 };

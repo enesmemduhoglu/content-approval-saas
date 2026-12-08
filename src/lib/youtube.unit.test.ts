@@ -111,6 +111,39 @@ describe("video bilgileri", () => {
     expect(long.endsWith("…")).toBe(true);
   });
 
+  // 2026-12-08'de canlıda kesik çıkan iki başlığın caption'ları (ilk satırlar).
+  it("uzun ilk satır cümle sonunda kısaltılır; alıntıdaki nokta cümle sonu sayılmaz", () => {
+    const caption =
+      '"Sana imreniyorum." cümlesini İngilizce\'ye çeviriyoruz. Önce kim imreniyor diye soruyoruz: Benim, yani I. Sonra imrenmek fiilini buluyoruz: admire.\n\n#ingilizce';
+    expect(videoTitle(null, caption)).toBe('"Sana imreniyorum." cümlesini İngilizce\'ye çeviriyoruz.');
+  });
+
+  it("cümle sınırı yoksa yan cümle sınırında, işaret ve … olmadan", () => {
+    const caption =
+      'İngilizce konuşabilir misin lütfen?" cümlesini İngilizceye nasıl çeviririz, beraber adım adım kuralım.';
+    expect(videoTitle(null, caption)).toBe(
+      'İngilizce konuşabilir misin lütfen?" cümlesini İngilizceye nasıl çeviririz',
+    );
+  });
+
+  it("hiç sınır yoksa kelime ortasından değil son boşluktan keser", () => {
+    const title = videoTitle(null, `${"kelime ".repeat(20)}son`);
+    expect(title.length).toBeLessThanOrEqual(100);
+    expect(title).toMatch(/kelime…$/);
+  });
+
+  it("20 karakterden kısa ilk cümle başlık olmaz", () => {
+    const caption = `Merhaba! ${"uzun ama noktasız bir anlatım ".repeat(5)}`;
+    const title = videoTitle(null, caption);
+    expect(title).not.toBe("Merhaba!");
+    expect(title.endsWith("…")).toBe(true);
+  });
+
+  it("100 karaktere sığan satır olduğu gibi kalır", () => {
+    const line = '"Beni seviyor musun?" cümlesini İngilizceye nasıl çevireceğini merak ettin mi?';
+    expect(videoTitle(null, line)).toBe(line);
+  });
+
   it("açıklama bayt sınırında kesilir, yarım karakter bırakmaz", () => {
     const desc = videoDescription("ğ".repeat(4000));
     expect(new TextEncoder().encode(desc).length).toBeLessThanOrEqual(4900);

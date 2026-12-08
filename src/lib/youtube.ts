@@ -247,6 +247,13 @@ export async function fetchChannel(accessToken: string): Promise<{ id: string; t
 /**
  * YouTube başlığı: üretilmiş başlık, yoksa caption'ın ilk dolu satırı. `<` ve
  * `>` YouTube'da `invalidTitle` — kalıcı hataya düşmesin diye ayıklanır.
+ *
+ * Üretilmiş başlık V13b'den önceki caption'larda yok ve "her video her
+ * platforma" ile o eski videolar da YouTube'a aktarılıyor, yani yedek yol
+ * istisna değil olağan yol. Caption'ın ilk satırı çoğu zaman 100 karakteri
+ * aşan bir paragraf; 2026-12-08'de iki Short "…Benim, y…" gibi kelime
+ * ortasından kesik başlıkla yayınlandı. Bu yüzden uzun metin önce cümle,
+ * sonra yan cümle sınırından kısaltılır; kelime ortasından kesmek son çare.
  */
 export function videoTitle(youtubeTitle: string | null, caption: string): string {
   const source =
@@ -257,7 +264,46 @@ export function videoTitle(youtubeTitle: string | null, caption: string): string
       .find((line) => line && !line.startsWith("#")) ||
     "Video";
   const clean = source.replace(/[<>]/g, "").replace(/\s+/g, " ").trim() || "Video";
-  return clean.length > YOUTUBE_TITLE_MAX ? `${clean.slice(0, YOUTUBE_TITLE_MAX - 1).trimEnd()}…` : clean;
+  return clipTitle(clean);
+}
+
+/**
+ * Bu kadar kısa bir parça başlık olarak bağlamsız kalır ("Merhaba!"); öyleyse
+ * daha uzun ama "…"lı kesim yeğlenir.
+ */
+const TITLE_MIN_PIECE = 20;
+
+function clipTitle(text: string): string {
+  if (text.length <= YOUTUBE_TITLE_MAX) return text;
+
+  // Cümle sonu: . ? ! (ardından kapanan tırnak/parantez olabilir), sonra boşluk
+  // ve BÜYÜK harf ya da açılan tırnak. Büyük harf şartı alıntının içindeki
+  // noktalamayı ayırmak için: `"Sana imreniyorum." cümlesini` cümle sonu DEĞİL.
+  const sentenceEnd = /[.?!…]["”’')]*(?=\s+["“‘']?\p{Lu})/gu;
+  const sentence = lastBoundary(text, sentenceEnd, true);
+  if (sentence) return sentence;
+
+  // Yan cümle sınırı: virgül, noktalı virgül, iki nokta — işaret başlığa girmez.
+  const clauseEnd = /[,;:](?=\s)/g;
+  const clause = lastBoundary(text, clauseEnd, false);
+  if (clause) return clause;
+
+  const cut = text.slice(0, YOUTUBE_TITLE_MAX - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  const base = lastSpace >= TITLE_MIN_PIECE ? cut.slice(0, lastSpace) : cut;
+  return `${base.trimEnd()}…`;
+}
+
+/** Sınıra kadar olan en uzun önek (≤ 100, ≥ TITLE_MIN_PIECE), yoksa null. */
+function lastBoundary(text: string, pattern: RegExp, keepMark: boolean): string | null {
+  let best: string | null = null;
+  for (const match of text.matchAll(pattern)) {
+    const end = match.index + (keepMark ? match[0].length : 0);
+    if (end > YOUTUBE_TITLE_MAX) break;
+    const piece = text.slice(0, end).trimEnd();
+    if (piece.length >= TITLE_MIN_PIECE) best = piece;
+  }
+  return best;
 }
 
 /**
