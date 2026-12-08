@@ -9,9 +9,9 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 
 - **Son güncelleme:** 2026-12-08 (oturum devri: bekleyenler ve izlenecekler)
 - **Yeni oturum buradan başlasın (2026-12-08):**
-  - **Açık PR:** #119 (`fix/youtube-baslik-ilk-cumle`, aşağıda) — CI bekliyor,
-    yeşilse merge edilecek. Bu devir notu `docs/oturum-devri-2026-12-08`
-    branch'inde YEREL commit (push yok; #119'un üstünde) — sonraki işle gider.
+  - **Açık PR yok.** #119 2026-12-08'de merge edildi (aşağıda). Bu devir
+    notu `docs/oturum-devri-2026-12-08` branch'inde YEREL commit (push yok;
+    #119'un üstünde) — sonraki işle gider.
   - **Canlıda gözlemlenecek** (kod bitti, gerçek kullanımda görülmedi):
     Furkan'ın 40–50 videoluk ilk büyük yüklemesi (#116); oturum bir dahaki
     düşüşünde PWA'nın siyah ekran yerine giriş açması (#118).
@@ -27,7 +27,7 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
     yalnız ev Wi-Fi'sinde; aynı ağdaki bilgisayar açıyordu) — ağ/telefon
     tarafı, sonra kendiliğinden düzeldi. Tekrar ederse: saat + Wi-Fi/mobil +
     Safari'de de mi; istek sunucuya ulaşıyor mu diye `vercel logs requests`.
-- **2026-12-08 — YouTube başlığı kesilmesin** (`fix/youtube-baslik-ilk-cumle`).
+- **2026-12-08 — YouTube başlığı kesilmesin** (#119, canlıda).
   Kanal izlendi: dikey çevirme canlıda doğru (1080×1920, beyaz bant, Eğitim +
   etiket). Ama `youtubeBaslik`ı olmayan eski caption'lar (V13b öncesi;
   "her video her platforma" ile aktarılanların hepsi) ilk satırdan başlık
