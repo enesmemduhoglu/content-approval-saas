@@ -225,8 +225,13 @@ yayın kilidi, kurtarma) **taşınmaz**.
   (varsayılansız), yorum/duet/stitch onayı ve müzik kullanım beyanı
   zorunlu — slot saatinde otomatik yayın bu kurallarla çelişir; taslak
   modu kalıcı olabilir.
-- **Sandbox:** herkese açık video için Content Posting yok; gizli için
-  belirsiz. En fazla 10 hedef hesap.
+- **Sandbox:** doküman "herkese açık video için Content Posting yok" diyor,
+  ama taslak (inbox) modunda sorun çıkmadı: 2026-12-08'de sandbox
+  anahtarlarıyla gönderilen ilk iki taslak Furkan'ın hesabında
+  "Everyone" olarak paylaşıldı. En fazla 10 hedef hesap.
+- **Hashtag:** TikTok gönderide en fazla 5 hashtag kabul ediyor; Instagram
+  caption'ı ~14 etiketli. "Açıklamayı kopyala" `tiktok-caption.ts` ile ilk
+  5 etiketi bırakıyor; Instagram/YouTube'a giden caption değişmiyor.
 - **`FILE_UPLOAD`:** parça 5–64 MB (son parça ≤ 128 MB), sıralı `PUT` +
   `Content-Range`, ara parça 206, son 201; `upload_url` 1 saat geçerli.
   `init` access token başına dakikada 6 istek.
