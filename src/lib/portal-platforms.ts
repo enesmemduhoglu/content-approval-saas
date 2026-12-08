@@ -3,6 +3,7 @@ import { PLATFORM_LABEL, platformConfigured, type ChannelPlatform } from "@/lib/
 import { MAX_SLOTS } from "@/lib/portal-validation";
 import { ALL_DAYS } from "@/lib/queue";
 import { youtubeDailyLimit } from "@/lib/youtube";
+import { TIKTOK_PENDING_SHARE_LIMIT } from "@/lib/tiktok";
 
 /**
  * V13b — Ayarlar'daki "Platformlar" kartının verisi. Saf; route ve sayfa aynı
@@ -14,7 +15,7 @@ export type PlatformView = {
   label: string;
   /** Sağlayıcı env'i tanımlı mı — değilse kart "yakında" der, bağla düğmesi yok. */
   configured: boolean;
-  /** Bu sürümde portaldan bağlanabiliyor mu (TikTok V13d'de). */
+  /** Bu sürümde portaldan bağlanabiliyor mu (V13d'den beri ikisi de). */
   connectable: boolean;
   status: ChannelStatus | null;
   displayName: string | null;
@@ -24,8 +25,15 @@ export type PlatformView = {
   maxSlots: number;
 };
 
+/**
+ * YouTube: proje kotası (tüm müşteriler). TikTok: 24 saatte en fazla 5
+ * bekleyen taslak — daha fazla saat seçtirmek her gün boş slot demekti.
+ */
 export function platformLimits(): { youtube: number; tiktok: number } {
-  return { youtube: Math.min(youtubeDailyLimit(), MAX_SLOTS), tiktok: MAX_SLOTS };
+  return {
+    youtube: Math.min(youtubeDailyLimit(), MAX_SLOTS),
+    tiktok: Math.min(TIKTOK_PENDING_SHARE_LIMIT, MAX_SLOTS),
+  };
 }
 
 export function toPlatformViews(data: {
@@ -40,7 +48,7 @@ export function toPlatformViews(data: {
       platform,
       label: PLATFORM_LABEL[platform],
       configured: platformConfigured(platform),
-      connectable: platform === "youtube",
+      connectable: true,
       status: channel?.status ?? null,
       displayName: channel?.status === "connected" ? (channel.displayName ?? null) : null,
       days: schedule?.days ?? [...ALL_DAYS],

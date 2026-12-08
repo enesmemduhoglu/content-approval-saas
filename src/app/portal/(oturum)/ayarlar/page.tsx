@@ -12,7 +12,7 @@ import { LogoutButton } from "@/components/portal/logout-button";
 import { PlatformsCard, type ConnectNotice } from "@/components/portal/platforms-card";
 import { toPlatformViews } from "@/lib/portal-platforms";
 
-const NOTICES: ConnectNotice[] = ["bagli", "iptal", "hata", "gecersiz", "hesap"];
+const NOTICES: ConnectNotice[] = ["bagli", "iptal", "hata", "gecersiz", "hesap", "izin"];
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ async function StorageUsage({ session }: { session: ClientSession }) {
 export default async function PortalSettingsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ durum?: string }>;
+  searchParams?: Promise<{ durum?: string; kanal?: string }>;
 }) {
   const session = await requirePortalSession();
   const scoped = getClientScopedDb(session);
@@ -39,9 +39,10 @@ export default async function PortalSettingsPage({
     scoped.settings.get(),
     scoped.platforms.list(),
   ]);
-  // V13b: Google dönüşünün sonucu (`/api/channels/youtube/callback`).
-  const durum = (await searchParams)?.durum;
-  const notice = NOTICES.find((n) => n === durum) ?? null;
+  // V13b: sağlayıcı dönüşünün sonucu (`/api/channels/[platform]/callback`).
+  const query = await searchParams;
+  const notice = NOTICES.find((n) => n === query?.durum) ?? null;
+  const noticePlatform = query?.kanal === "tiktok" ? "tiktok" : "youtube";
 
   return (
     <PortalShell title="Ayarlar" className="p-page--settings">
@@ -54,7 +55,7 @@ export default async function PortalSettingsPage({
         initial={settings ? toSettingsView(settings) : PUBLISH_SETTINGS_DEFAULTS}
         defaultNotifyEmail={client?.email ?? null}
       />
-      <PlatformsCard initial={toPlatformViews(platforms)} notice={notice} />
+      <PlatformsCard initial={toPlatformViews(platforms)} notice={notice} noticePlatform={noticePlatform} />
       {r2Configured() && (
         <Suspense fallback={<StorageCard state={{ kind: "loading" }} />}>
           <StorageUsage session={session} />

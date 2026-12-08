@@ -7,26 +7,39 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-08 (oturum devri: bekleyenler ve izlenecekler)
+- **Son güncelleme:** 2026-12-08 (V13d TikTok kodu)
 - **Yeni oturum buradan başlasın (2026-12-08):**
-  - **Açık PR yok.** #119 2026-12-08'de merge edildi (aşağıda). Bu devir
-    notu `docs/oturum-devri-2026-12-08` branch'inde YEREL commit (push yok;
-    #119'un üstünde) — sonraki işle gider.
+  - **Açık iş:** V13d (`feat/v13d-tiktok`, aşağıda). Canlı deneme sandbox
+    anahtarlarını bekliyor.
   - **Canlıda gözlemlenecek** (kod bitti, gerçek kullanımda görülmedi):
     Furkan'ın 40–50 videoluk ilk büyük yüklemesi (#116); oturum bir dahaki
     düşüşünde PWA'nın siyah ekran yerine giriş açması (#118).
   - **Kullanıcının dış işleri:** OAuth doğrulaması (Search Console, logo,
     demo videosu, Verification Center); YouTube API denetimi; TikTok
-    geliştirici başvurusu; Neon yedek branch'ini silmek; iki Short'un
-    başlığını Studio'dan düzeltmek (aşağıda).
-  - **Sonraki kod:** V13d TikTok (başvuru onayına bağlı); arşiv bitince
-    bölümü kaldırmak.
+    sandbox + anahtarlar + demo videosu + inceleme (TODOS); Neon yedek
+    branch'ini silmek; iki Short'un başlığını Studio'dan düzeltmek.
+  - **Sonraki kod:** arşiv bitince bölümü kaldırmak.
   - **Bilinmeyen:** oturumun 2026-12-07 20:08'de neden düştüğü (30 gün,
     kullanıldıkça uzuyor; kod değişikliği oturuma dokunmadı). Aynı akşam
     20:15–20:35 arası telefonun istekleri sunucuya HİÇ ulaşmadı (Safari dahil,
     yalnız ev Wi-Fi'sinde; aynı ağdaki bilgisayar açıyordu) — ağ/telefon
     tarafı, sonra kendiliğinden düzeldi. Tekrar ederse: saat + Wi-Fi/mobil +
     Safari'de de mi; istek sunucuya ulaşıyor mu diye `vercel logs requests`.
+- **2026-12-08 — V13d TikTok, taslak modu** (`feat/v13d-tiktok`). Göç yok.
+  - `tiktok.ts`: Login Kit (PKCE yok, `disable_auto_auth=1`), dönen refresh
+    token, `inbox/video/init` + `FILE_UPLOAD` (16 MB parça), `status/fetch`,
+    `fail_reason` sınıfları.
+  - `channels.ts > tiktokAccessToken`: oku → yenile → yaz müşteri başına
+    danışma kilidinde; yazma düşerse işlem dışında bir kez daha.
+  - İşçi (`platform-upload.ts > runTiktok`) iki koşu: gönderim + baytlar,
+    sonra 60 sn gecikmeli mesajla durum. `externalId` baytlardan ÖNCE;
+    `uploadUri = null` = "baytlar gitti". 5 taslak / hesap yasağı = kota
+    (slot boş, video harcanmaz).
+  - Tick: son 24 saatte 5 TikTok gönderimi varsa slot boş. Portal TikTok
+    saat tavanı 5.
+  - Portal: TikTok kartı bağlanabilir, dönüş mesajları platforma göre
+    (`izin` = `video.upload` kapatılmış); video detayında "Taslak
+    gönderildi" ve "Açıklamayı kopyala"; taslak düşünce push.
 - **2026-12-08 — YouTube başlığı kesilmesin** (#119, canlıda).
   Kanal izlendi: dikey çevirme canlıda doğru (1080×1920, beyaz bant, Eğitim +
   etiket). Ama `youtubeBaslik`ı olmayan eski caption'lar (V13b öncesi;

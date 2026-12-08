@@ -54,6 +54,23 @@ export function channelRevokedPush(platformLabel: string): PushPayload {
   };
 }
 
+/**
+ * V13d — video TikTok gelen kutusuna taslak olarak düştü. TikTok'un taslak
+ * ucu açıklama metni ALMIYOR: bildirim müşteriyi açıklamayı kopyalayacağı
+ * video detayına götürür, oradan TikTok'a geçer.
+ */
+export function tiktokDraftPush(input: { postId: string; caption: string }): PushPayload {
+  const head = captionHead(input.caption, 70);
+  return {
+    title: "TikTok'ta taslağın hazır",
+    body: head
+      ? `"${head}" — açıklamayı kopyalamak için dokun, sonra TikTok'taki bildirimden paylaş.`
+      : "Açıklamayı kopyalamak için dokun, sonra TikTok'taki bildirimden paylaş.",
+    url: `/portal/video/${encodeURIComponent(input.postId)}`,
+    tag: "tiktok-taslak",
+  };
+}
+
 /** V12 — son reklam yayınlandı; tetik ve tekillik tick'te (bkz. `renderAdPoolEmpty`). */
 export function adPoolEmptyPush(): PushPayload {
   return {

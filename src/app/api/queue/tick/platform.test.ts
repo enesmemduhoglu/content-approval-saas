@@ -347,3 +347,82 @@ describe("tick — YouTube slotu (V13b)", () => {
     for (const wake of wakes()) expect(wake).toBe("Mon 09:00");
   });
 });
+
+describe("tick — TikTok slotu (V13d)", () => {
+  async function seedTiktok() {
+    vi.stubEnv("TIKTOK_CLIENT_KEY", "tk");
+    vi.stubEnv("TIKTOK_CLIENT_SECRET", "ts");
+    const agency = await createAgency();
+    const client = await createInstagramClient(agency.id);
+    const { slot, slotAt } = slotMinutesAgo(5);
+    await createPublishSettings(client.id, { slots: ["03:17"] });
+    // Instagram yayın yapamıyor → TikTok yeni videoyu da alabilir.
+    await db.client.update({ where: { id: client.id }, data: { instagramTokenExpiry: new Date(Date.now() - 1000) } });
+    await db.clientChannel.create({
+      data: { clientId: client.id, platform: "tiktok", refreshToken: "enc:v1:x", connectedAt: new Date("2026-01-01T00:00:00Z") },
+    });
+    await db.platformSchedule.create({
+      data: { clientId: client.id, platform: "tiktok", slots: [slot], enabled: true },
+    });
+    return { agency, client, slotAt };
+  }
+
+  /** Son 24 saatte TikTok'a gitmiş `n` video (her biri ayrı post: UNIQUE postId+platform). */
+  async function sentToTiktok(agencyId: string, clientId: string, n: number, at: Date) {
+    for (let i = 0; i < n; i += 1) {
+      const post = await createQueuePost(agencyId, clientId);
+      await db.postPublication.create({
+        data: { postId: post.id, clientId, platform: "tiktok", status: "published", slotAt: at, publishedAt: at },
+      });
+    }
+  }
+
+  it("videoyu TikTok'a ayırır ve işçiyi tetikler", async () => {
+    const { agency, client } = await seedTiktok();
+    const post = await createQueuePost(agency.id, client.id);
+
+    const body = await (await POST(slotWake())).json();
+
+    expect(body.platformQueued).toBe(1);
+    expect(await db.postPublication.findFirstOrThrow({ where: { clientId: client.id } })).toMatchObject({
+      postId: post.id,
+      platform: "tiktok",
+      status: "claimed",
+    });
+  });
+
+  // TikTok 24 saatte en fazla 5 bekleyen taslak kabul ediyor; altıncıyı denemek
+  // 403 alırdı. Slot boş geçer, video seçilmez.
+  it("son 24 saatte 5 taslak gittiyse slot boş, video harcanmaz", async () => {
+    const { agency, client, slotAt } = await seedTiktok();
+    await sentToTiktok(agency.id, client.id, 5, new Date(slotAt.getTime() - 3 * 60 * 60 * 1000));
+    const fresh = await createQueuePost(agency.id, client.id);
+
+    await POST(slotWake());
+
+    const run = await db.slotRun.findFirstOrThrow({ where: { clientId: client.id, platform: "tiktok" } });
+    expect(run).toMatchObject({ outcome: "empty" });
+    expect(run.detail).toContain("5 taslak");
+    expect(await db.postPublication.count({ where: { postId: fresh.id } })).toBe(0);
+  });
+
+  it("5 taslak 24 saatten eskiyse sınır işlemez", async () => {
+    const { agency, client, slotAt } = await seedTiktok();
+    await sentToTiktok(agency.id, client.id, 5, new Date(slotAt.getTime() - 25 * 60 * 60 * 1000));
+    await createQueuePost(agency.id, client.id);
+
+    const body = await (await POST(slotWake())).json();
+
+    expect(body.platformQueued).toBe(1);
+  });
+
+  it("TikTok env'i yoksa slot hiç üretilmez", async () => {
+    const { agency, client } = await seedTiktok();
+    vi.stubEnv("TIKTOK_CLIENT_SECRET", "");
+    await createQueuePost(agency.id, client.id);
+
+    await POST(slotWake());
+
+    expect(await db.slotRun.count({ where: { clientId: client.id, platform: "tiktok" } })).toBe(0);
+  });
+});

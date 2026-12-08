@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  completeTiktokConnect,
   completeYoutubeConnect,
   connectablePlatform,
   consumeState,
@@ -8,12 +9,13 @@ import {
 import { getClientSession } from "@/lib/client-auth";
 import { appUrl } from "@/lib/qstash";
 import { syncQueueWakes } from "@/lib/queue-wake";
+import { TikTokError } from "@/lib/tiktok";
 import { YouTubeError } from "@/lib/youtube";
 
 type RouteParams = { params: Promise<{ platform: string }> };
 
 /**
- * V13b — sağlayıcıdan (Google) dönüş. `/api/portal` DIŞINDA ve oturum
+ * V13b — sağlayıcıdan (Google; V13d'den beri TikTok da) dönüş. `/api/portal` DIŞINDA ve oturum
  * ZORUNLU DEĞİL: iOS'ta ana ekrandan açılan portal Google'a giderken ayrı
  * bir sayfa açıyor, dönüş oturum çerezinin olmadığı kavanoza düşebiliyor.
  *
@@ -28,10 +30,10 @@ type RouteParams = { params: Promise<{ platform: string }> };
 export async function GET(request: Request, { params }: RouteParams) {
   const url = new URL(request.url);
   const base = appUrl() ?? url.origin;
-  const back = (durum: string) =>
-    NextResponse.redirect(`${base}/portal/ayarlar?kanal=youtube&durum=${durum}`, 303);
-
   const platform = connectablePlatform((await params).platform);
+  const back = (durum: string) =>
+    NextResponse.redirect(`${base}/portal/ayarlar?kanal=${platform ?? "youtube"}&durum=${durum}`, 303);
+
   const state = url.searchParams.get("state");
   if (!platform || !state) return back("gecersiz");
 
@@ -46,18 +48,18 @@ export async function GET(request: Request, { params }: RouteParams) {
   if (session && session.clientId !== consumed.clientId) return back("hesap");
 
   try {
-    const { displayName } = await completeYoutubeConnect({
-      clientId: consumed.clientId,
-      code,
-      verifier: consumed.verifier,
-    });
+    const { displayName } =
+      platform === "youtube"
+        ? await completeYoutubeConnect({ clientId: consumed.clientId, code, verifier: consumed.verifier })
+        : await completeTiktokConnect({ clientId: consumed.clientId, code });
     await notifyConnected(consumed.clientId, platform, displayName);
   } catch (error) {
-    // `YouTubeError` metni sırsız (yalnız durum + kod); başka hata türünün metni loga girmez.
-    console.error(
-      "[channels:callback] bağlanamadı:",
-      error instanceof YouTubeError ? error.message : (error as Error).name
-    );
+    // Sağlayıcı hata metinleri sırsız (yalnız durum + kod); başka hata türünün metni loga girmez.
+    const known = error instanceof YouTubeError || error instanceof TikTokError;
+    console.error("[channels:callback] bağlanamadı:", known ? error.message : (error as Error).name);
+    // TikTok'ta kapsamlar tek tek kapatılabiliyor: `video.upload` verilmediyse
+    // müşteriye "izin eksik" denir ki neyi açması gerektiğini bilsin.
+    if (error instanceof TikTokError && error.kind === "permanent") return back("izin");
     return back("hata");
   }
   const wakes = await syncQueueWakes();

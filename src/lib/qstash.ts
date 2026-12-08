@@ -122,7 +122,7 @@ export async function enqueueCaption(
  */
 export async function enqueuePlatformUpload(
   publicationId: string,
-  opts: { dedupeKey?: string } = {}
+  opts: { dedupeKey?: string; delaySeconds?: number } = {}
 ): Promise<EnqueueResult> {
   const client = qstashClient();
   const base = appUrl();
@@ -135,6 +135,9 @@ export async function enqueuePlatformUpload(
       body: { publicationId },
       retries: 3,
       ...(opts.dedupeKey ? { deduplicationId: opts.dedupeKey } : {}),
+      // V13d — TikTok gönderiminin sonucunu biraz sonra sormak için (tek
+      // seferlik gecikmeli mesaj; sürekli yoklama değil — Neon, K32).
+      ...(opts.delaySeconds ? { delay: opts.delaySeconds } : {}),
     });
     return { queued: true, messageId: res.messageId };
   } catch (error) {

@@ -37,7 +37,7 @@ describe("/api/portal/platforms", () => {
     const { platforms } = JSON.parse(text);
     expect(platforms).toEqual([
       expect.objectContaining({ platform: "youtube", configured: true, status: "connected", displayName: "Kanal", days: [1, 2, 3, 4, 5, 6, 7], slots: [], maxSlots: 6 }),
-      expect.objectContaining({ platform: "tiktok", configured: false, connectable: false, status: null }),
+      expect.objectContaining({ platform: "tiktok", configured: false, connectable: true, status: null, maxSlots: 5 }),
     ]);
   });
 

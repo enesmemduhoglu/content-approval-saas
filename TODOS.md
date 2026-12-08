@@ -45,11 +45,17 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
         hazır, #117);
       - YouTube API denetimi: kota (~6 yükleme/gün) ve denetimsiz projelerin
         videolarını Google'ın sonradan gizliye kilitleme riski;
-      - TikTok geliştirici başvurusu, sonra V13d. `/kullanim-sartlari` ve
-        `/gizlilik`teki TikTok bölümü hazır; inceleme bir demo videosu
-        isteyecek, o da V13d'nin sandbox'ta çalışmasını bekliyor. Dokümandan
-        çıkan sınırlar (5 bekleyen taslak, 2 saatlik token, dönen refresh
-        token, webhook yok): `V13-coklu-platform.md` §8.
+      - TikTok: V13d kodu (taslak modu) `feat/v13d-tiktok`'ta. Uygulama
+        açıldı; production formu demo videosuz kaydedilmiyor. Kalan elle:
+        sandbox + hedef hesap, sandbox anahtarları Vercel'e
+        (`TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`), sandbox'ta uçtan uca
+        deneme, demo videosu, inceleme (açıklama metni `V13-coklu-platform.md`
+        §8'de), onaydan sonra production anahtarlarına geçiş.
+        Bilinçli kapsam dışı: doğrudan yayın (`video.publish`; paylaşım
+        başına rıza ekranı otomatik slotla çelişiyor), `post.publish.*`
+        webhook'u (durum tek seferlik `status/fetch` ile), 180 günlük
+        refresh token bitmeden önce uyarı (kolon ister; bugün süre dolunca
+        "bağlantı koptu" bildirimi gidiyor).
       YouTube'a dikey çevirme (#117) canlıda doğrulandı: 2026-12-07 23:12'den
       beri yüklemeler 1080×1920, beyaz bantlı, kategori Eğitim + etiketli.
       Üretilmiş başlığı olmayan eski caption'lardan türetilen başlık 100.

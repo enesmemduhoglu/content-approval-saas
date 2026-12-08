@@ -215,14 +215,19 @@ export function runwaySummary(
  */
 export function publicationLabel(
   status: "claimed" | "uploading" | "published" | "failed" | "failed_permanent",
-  publishedAt: Date | null
+  publishedAt: Date | null,
+  platform: "youtube" | "tiktok" = "youtube"
 ): string {
   switch (status) {
     case "claimed":
     case "uploading":
       return "Yükleniyor";
-    case "published":
-      return publishedAt ? `Yayınlandı · ${shortDateTime(publishedAt, "Europe/Istanbul")}` : "Yayınlandı";
+    case "published": {
+      // V13d: TikTok'ta "gönderildi" = taslak müşterinin gelen kutusunda;
+      // paylaşmak onun dokunuşu. "Yayınlandı" demek yanlış olurdu.
+      const word = platform === "tiktok" ? "Taslak gönderildi" : "Yayınlandı";
+      return publishedAt ? `${word} · ${shortDateTime(publishedAt, "Europe/Istanbul")}` : word;
+    }
     case "failed":
       return "Yüklenemedi — sıradaki uygun saatte yeniden denenecek";
     case "failed_permanent":

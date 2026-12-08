@@ -23,6 +23,7 @@ import { activePlatformSchedules, youtubeQuotaWindow, type ActiveSchedule } from
 import { sweepPlatformUploads } from "@/lib/platform-upload";
 import { enqueuePlatformUpload } from "@/lib/qstash";
 import { youtubeDailyLimit } from "@/lib/youtube";
+import { TIKTOK_PENDING_SHARE_LIMIT } from "@/lib/tiktok";
 import {
   advanceAdCounter,
   attachPostToSlotRun,
@@ -30,6 +31,7 @@ import {
   claimAdForSlot,
   claimPostForSlot,
   claimPublication,
+  countClientPlatformUploads,
   countPlatformUploads,
   claimSlotRun,
   closeOrphanSlotRuns,
@@ -351,6 +353,23 @@ async function processPlatformSlots(
     if (!(await claimSlotRun(client.id, slot.slotAt, { platform }))) {
       stats.lost += 1;
       continue;
+    }
+
+    if (platform === "tiktok") {
+      // TikTok 24 saatte en fazla 5 bekleyen taslak kabul ediyor; altıncıyı
+      // denemek 403 alıp slotu yine boş geçirirdi — burada sormak ucuz.
+      const since = new Date(slot.slotAt.getTime() - 24 * 60 * 60 * 1000);
+      if ((await countClientPlatformUploads(client.id, "tiktok", since, slot.slotAt)) >= TIKTOK_PENDING_SHARE_LIMIT) {
+        await finishSlotRun(
+          client.id,
+          slot.slotAt,
+          { outcome: "empty", detail: "TikTok'un 24 saatlik 5 taslak sınırı doldu — video harcanmadı" },
+          "video",
+          platform
+        );
+        stats.empty += 1;
+        continue;
+      }
     }
 
     if (platform === "youtube") {

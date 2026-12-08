@@ -12,7 +12,8 @@ vi.mock("@/lib/push", () => ({
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { sendAgencyNoticeEmail } from "@/lib/email";
-import { markChannelRevoked } from "@/lib/channels";
+import { decryptSecret, encryptSecret } from "@/lib/crypto";
+import { markChannelRevoked, tiktokAccessToken } from "@/lib/channels";
 import { notifyClientUsers } from "@/lib/push";
 import { resetRateLimiter } from "@/lib/rate-limit";
 import { createAgency, createClient, resetDb } from "@tests/helpers/db";
@@ -88,8 +89,9 @@ describe("POST /api/portal/channels/[platform]/connect", () => {
     expect((await connect("youtube", { origin: "https://evil.example" })).status).toBe(403);
   });
 
-  it("TikTok henüz yok (400); YouTube env'i yoksa 503", async () => {
-    expect((await connect("tiktok")).status).toBe(400);
+  it("bilinmeyen platform 400; sağlayıcı env'i yoksa 503", async () => {
+    expect((await connect("instagram")).status).toBe(400);
+    expect((await connect("tiktok")).status).toBe(503);
     vi.stubEnv("YOUTUBE_CLIENT_SECRET", "");
     expect((await connect("youtube")).status).toBe(503);
   });
@@ -205,5 +207,158 @@ describe("markChannelRevoked", () => {
     expect(await markChannelRevoked(clientId, "youtube")).toBe(false);
     expect(vi.mocked(notifyClientUsers)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendAgencyNoticeEmail)).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ─── V13d — TikTok ─────────────────────────────────────────────────────────
+
+describe("TikTok bağlama", () => {
+  beforeEach(() => {
+    vi.stubEnv("TIKTOK_CLIENT_KEY", "tk-key");
+    vi.stubEnv("TIKTOK_CLIENT_SECRET", "tk-secret");
+  });
+
+  const tiktokCallback = (query: string) =>
+    CALLBACK(new Request(`http://localhost/api/channels/tiktok/callback?${query}`), p("tiktok"));
+
+  async function tiktokState(): Promise<string> {
+    const res = await connect("tiktok");
+    expect(res.status).toBe(200);
+    return new URL((await res.json()).url).searchParams.get("state")!;
+  }
+
+  function tiktokOk(scope = "user.info.basic,video.upload") {
+    fetchMock
+      .mockResolvedValueOnce(
+        json(200, { access_token: "act.a", refresh_token: "rft.r-SECRET", open_id: "oid-1", scope })
+      )
+      .mockResolvedValueOnce(json(200, { data: { user: { open_id: "oid-1", display_name: "furkanteacher" } } }));
+  }
+
+  it("TikTok onay adresi: iki kapsam, onay ekranı her seferinde, PKCE yok", async () => {
+    const res = await connect("tiktok");
+    const url = new URL((await res.json()).url);
+    expect(url.host).toBe("www.tiktok.com");
+    expect(url.searchParams.get("client_key")).toBe("tk-key");
+    expect(url.searchParams.get("scope")).toBe("user.info.basic,video.upload");
+    expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/channels/tiktok/callback`);
+    expect(url.searchParams.get("disable_auto_auth")).toBe("1");
+    expect(url.searchParams.has("code_challenge")).toBe(false);
+  });
+
+  it("başarılı bağlama: refresh token şifreli, görünen ad ve open_id yazılır", async () => {
+    const state = await tiktokState();
+    tiktokOk();
+    const res = await tiktokCallback(`state=${state}&code=abc&scopes=user.info.basic,video.upload`);
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/portal/ayarlar?kanal=tiktok&durum=bagli`);
+    const channel = await db.clientChannel.findUniqueOrThrow({
+      where: { clientId_platform: { clientId, platform: "tiktok" } },
+    });
+    expect(channel).toMatchObject({ status: "connected", displayName: "furkanteacher", externalAccountId: "oid-1" });
+    expect(channel.refreshToken).not.toContain("SECRET");
+    expect(decryptSecret(channel.refreshToken!)).toBe("rft.r-SECRET");
+    const tokenBody = String(fetchMock.mock.calls[0][1].body);
+    expect(tokenBody).toContain("grant_type=authorization_code");
+    expect(tokenBody).toContain("client_key=tk-key");
+  });
+
+  it("video.upload izni kapatılmışsa bağlamaz, izni geri alır ve 'izin' der", async () => {
+    const state = await tiktokState();
+    fetchMock
+      .mockResolvedValueOnce(json(200, { access_token: "act.a", refresh_token: "rft.r", scope: "user.info.basic" }))
+      .mockResolvedValueOnce(json(200, {}));
+    const res = await tiktokCallback(`state=${state}&code=abc`);
+    expect(res.headers.get("location")).toContain("kanal=tiktok&durum=izin");
+    expect(await db.clientChannel.count()).toBe(0);
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/v2/oauth/revoke/");
+  });
+
+  it("TikTok ekranında vazgeçildi: iptal", async () => {
+    const state = await tiktokState();
+    const res = await tiktokCallback(`state=${state}&error=access_denied`);
+    expect(res.headers.get("location")).toContain("kanal=tiktok&durum=iptal");
+  });
+
+  it("token değişimi 200 içinde hata dönerse bağlantı yazılmaz", async () => {
+    const state = await tiktokState();
+    fetchMock.mockResolvedValueOnce(json(200, { error: "invalid_request", error_description: "x" }));
+    expect((await tiktokCallback(`state=${state}&code=abc`)).headers.get("location")).toContain("durum=hata");
+    expect(await db.clientChannel.count()).toBe(0);
+  });
+
+  it("keserken önce erişim token'ı alır, sonra TikTok'ta iptal eder", async () => {
+    await db.clientChannel.create({
+      data: { clientId, platform: "tiktok", refreshToken: encryptSecret("rft.1") },
+    });
+    fetchMock
+      .mockResolvedValueOnce(json(200, { access_token: "act.x", refresh_token: "rft.2" }))
+      .mockResolvedValueOnce(json(200, {}));
+    const res = await DELETE(
+      portalRequest(`/api/portal/channels/tiktok`, { method: "DELETE", cookie, origin: "http://localhost" }),
+      p("tiktok")
+    );
+    expect(res.status).toBe(200);
+    expect(await db.clientChannel.findFirstOrThrow({ where: { clientId } })).toMatchObject({
+      status: "revoked",
+      refreshToken: null,
+    });
+    const revoke = fetchMock.mock.calls[1];
+    expect(String(revoke[0])).toContain("/v2/oauth/revoke/");
+    expect(String(revoke[1].body)).toContain("token=act.x");
+  });
+});
+
+describe("tiktokAccessToken — dönen refresh token", () => {
+  beforeEach(() => {
+    vi.stubEnv("TIKTOK_CLIENT_KEY", "tk-key");
+    vi.stubEnv("TIKTOK_CLIENT_SECRET", "tk-secret");
+  });
+
+  /** TikTok gibi davranır: her geçerli token bir sonrakini verir, kullanılan ölür. */
+  function rotatingTiktok() {
+    const alive = new Set(["rft.1"]);
+    let seq = 1;
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const token = new URLSearchParams(String(init.body)).get("refresh_token")!;
+      if (!alive.delete(token)) return json(400, { error: "invalid_grant" });
+      seq += 1;
+      alive.add(`rft.${seq}`);
+      return json(200, { access_token: `act.${seq}`, refresh_token: `rft.${seq}` });
+    });
+  }
+
+  it("yeni refresh token her yenilemede yazılır", async () => {
+    await db.clientChannel.create({ data: { clientId, platform: "tiktok", refreshToken: encryptSecret("rft.1") } });
+    rotatingTiktok();
+    expect(await tiktokAccessToken(clientId)).toEqual({ ok: true, accessToken: "act.2" });
+    expect(await tiktokAccessToken(clientId)).toEqual({ ok: true, accessToken: "act.3" });
+    const channel = await db.clientChannel.findFirstOrThrow({ where: { clientId } });
+    expect(decryptSecret(channel.refreshToken!)).toBe("rft.3");
+  });
+
+  // Kilit olmasaydı ikisi de rft.1'i okur, ikincisi invalid_grant alıp
+  // sağlam kanalı "kopuk" işaretlerdi.
+  it("eşzamanlı iki yenileme sıraya girer; kanal kopmaz", async () => {
+    await db.clientChannel.create({ data: { clientId, platform: "tiktok", refreshToken: encryptSecret("rft.1") } });
+    rotatingTiktok();
+    const [a, b] = await Promise.all([tiktokAccessToken(clientId), tiktokAccessToken(clientId)]);
+    expect(a.ok && b.ok).toBe(true);
+    const channel = await db.clientChannel.findFirstOrThrow({ where: { clientId } });
+    expect(channel.status).toBe("connected");
+    expect(decryptSecret(channel.refreshToken!)).toBe("rft.3");
+    expect(vi.mocked(notifyClientUsers)).not.toHaveBeenCalled();
+  });
+
+  it("invalid_grant: kanal kopuk işaretlenir, bildirim bir kez", async () => {
+    await db.clientChannel.create({ data: { clientId, platform: "tiktok", refreshToken: encryptSecret("rft.olu") } });
+    rotatingTiktok();
+    expect(await tiktokAccessToken(clientId)).toEqual({ ok: false, reason: "revoked" });
+    expect((await db.clientChannel.findFirstOrThrow({ where: { clientId } })).status).toBe("revoked");
+    expect(vi.mocked(notifyClientUsers)).toHaveBeenCalledTimes(1);
+  });
+
+  it("bağlı değilse TikTok'a gitmez", async () => {
+    expect(await tiktokAccessToken(clientId)).toEqual({ ok: false, reason: "not_connected" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
