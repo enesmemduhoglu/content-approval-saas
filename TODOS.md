@@ -56,8 +56,11 @@ Buraya yalnızca sıradaki geliştirmeler düşülür.
         webhook'u (durum tek seferlik `status/fetch` ile), 180 günlük
         refresh token bitmeden önce uyarı (kolon ister; bugün süre dolunca
         "bağlantı koptu" bildirimi gidiyor).
-      YouTube'a dikey çevirme (#117) canlıda doğrulandı: 2026-12-07 23:12'den
-      beri yüklemeler 1080×1920, beyaz bantlı, kategori Eğitim + etiketli.
+      YouTube'a dikey (beyaz bantlı 9:16) çevirme (#117) 2026-12-08'de
+      KAPATILDI: kullanıcı kare videonun özgün hâlini daha iyi buldu; YouTube
+      ve TikTok özgün dosyayı alıyor. `video-vertical.ts` + `ffmpeg-static`
+      geri dönüş için duruyor — kalıcıysa kaldırılabilir. Kategori Eğitim +
+      etiketler sürüyor.
       Üretilmiş başlığı olmayan eski caption'lardan türetilen başlık 100.
       karakterde kelime ortasından kesiliyordu (2026-12-08'de iki Short);
       artık cümle sınırında kısaltılıyor. O iki videonun başlığı YouTube

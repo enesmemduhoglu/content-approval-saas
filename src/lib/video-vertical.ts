@@ -8,6 +8,13 @@ import { downloadObjectToFile, headObject, uploadFileAsObject } from "@/lib/stor
  * YouTube'a gitmeden önce kare / 4:5 videoyu 9:16'ya çevirme (2026-12-07
  * kullanıcı kararı: üst ve alta BEYAZ bant).
  *
+ * **2026-12-08'den beri KULLANILMIYOR.** Kullanıcı, kare videonun Shorts'taki
+ * özgün hâlini bantlı hâlinden daha iyi buldu; YouTube ve TikTok işçisi
+ * (`platform-upload.ts`) özgün dosyayı yüklüyor. Modül ve testi geri dönüş
+ * yolu olarak duruyor; R2'de kalan `.dikey.mp4` kopyalarını saklama yine
+ * orijinalle birlikte siliyor (`media-retention.ts`). Bir daha açılmayacaksa
+ * `ffmpeg-static` ve `next.config.ts`teki izleme kaydıyla birlikte kaldırılabilir.
+ *
  * Neden: YouTube videoyu dosyası nasılsa öyle gösteriyor. Arşivdeki eski
  * Instagram videoları çoğunlukla kare; Shorts oynatıcısında "kalın" bir kutu
  * olarak çıkıyorlardı, müşterinin elle yüklediği 9:16 videolar ise ekranı

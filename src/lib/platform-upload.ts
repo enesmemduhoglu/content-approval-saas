@@ -20,7 +20,6 @@ import {
   videoTitle,
   type UploadProgress,
 } from "@/lib/youtube";
-import { youtubeSourceKey } from "@/lib/video-vertical";
 import {
   TikTokError,
   chunkPlan,
@@ -57,11 +56,6 @@ import { tiktokDraftPush } from "@/lib/push-messages";
 
 /** Fonksiyon tavanı 300 sn; bu süreden sonra yeni parça başlamaz, iş devam mesajına kalır. */
 export const UPLOAD_DEADLINE_MS = 240_000;
-/**
- * Dikey çevirmenin (ffmpeg) bitmesi gereken an, çağrı başından: kalan süre
- * yükleme döngüsüne kalsın. Aşarsa kodlama kesilir, orijinal yüklenir.
- */
-export const CONVERT_BUDGET_MS = 180_000;
 /** `uploading` bu kadar sessiz kaldıysa sahibi ölmüş sayılır (tavan + pay). */
 export const STALE_UPLOADING_MS = 6 * 60_000;
 /** `claimed` bu kadar bekliyorsa QStash mesajı kaybolmuş sayılır. */
@@ -161,13 +155,11 @@ async function runInner(id: string, startedAt: number, clock: () => number): Pro
       throw error;
     }
 
-    // Kare / 4:5 video 9:16'ya çevrilmiş kopyasıyla gider (video-vertical.ts).
-    // Açık yükleme oturumu varken karar değişmez: oturum hangi dosyanın
-    // baytlarıyla açıldıysa onunla biter.
-    const source = await youtubeSourceKey(pub.post.videoKey, {
-      resume: pub.uploadUri !== null,
-      timeoutMs: Math.max(30_000, CONVERT_BUDGET_MS - (clock() - startedAt)),
-    });
+    // Video özgün oranıyla gider. #117'nin beyaz bantlı 9:16 kopyası
+    // (video-vertical.ts) 2026-12-08'de kapatıldı: kullanıcı kare videonun
+    // Shorts'taki eski hâlini daha iyi buldu. Kapatırken prod'da açık yükleme
+    // oturumu yoktu; yani hiçbir oturum kopyanın baytlarıyla sürmüyor.
+    const source = { key: pub.post.videoKey };
     const head = await headObject(source.key);
     if (!head || head.size <= 0) return failPermanent(pub, "Videonun dosyası bulunamadı");
     const size = head.size;
@@ -301,12 +293,8 @@ async function runTiktok(pub: Publication, startedAt: number, clock: () => numbe
     }
 
     if (!pub.post.videoKey) return failPermanent(pub, "Videonun dosyası artık yok");
-    // Kare video YouTube'daki gibi beyaz bantlı dikey kopyasıyla gider
-    // (kopya varsa yeniden kodlanmaz; TikTok'ta da 9:16 tam ekran).
-    const source = await youtubeSourceKey(pub.post.videoKey, {
-      resume: false,
-      timeoutMs: Math.max(30_000, CONVERT_BUDGET_MS - (clock() - startedAt)),
-    });
+    // YouTube'la aynı karar: özgün oran (dikey çevirme 2026-12-08'de kapatıldı).
+    const source = { key: pub.post.videoKey };
     const head = await headObject(source.key);
     if (!head || head.size <= 0) return failPermanent(pub, "Videonun dosyası bulunamadı");
     const size = head.size;

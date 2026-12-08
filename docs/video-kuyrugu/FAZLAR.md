@@ -25,6 +25,11 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
     yalnız ev Wi-Fi'sinde; aynı ağdaki bilgisayar açıyordu) — ağ/telefon
     tarafı, sonra kendiliğinden düzeldi. Tekrar ederse: saat + Wi-Fi/mobil +
     Safari'de de mi; istek sunucuya ulaşıyor mu diye `vercel logs requests`.
+- **2026-12-08 — dikey çevirme kapatıldı** (`fix/dikey-cevirme-kapali`).
+  Kullanıcı kare videonun Shorts'taki özgün hâlini (`SAUSBSSP1eg`) beyaz
+  bantlı 9:16 hâlinden (`D1yrWrTkgrc`) daha iyi buldu; YouTube ve TikTok
+  işçisi artık özgün dosyayı yüklüyor. Kapatırken prod'da açık yükleme
+  oturumu yoktu. `video-vertical.ts` geri dönüş için duruyor.
 - **2026-12-08 — V13d TikTok, taslak modu** (`feat/v13d-tiktok`). Göç yok.
   - `tiktok.ts`: Login Kit (PKCE yok, `disable_auto_auth=1`), dönen refresh
     token, `inbox/video/init` + `FILE_UPLOAD` (16 MB parça), `status/fetch`,
