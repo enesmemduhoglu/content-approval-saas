@@ -20,9 +20,6 @@ vi.mock("@/lib/storage-r2", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/storage-r2")>();
   return { ...actual, headObject: vi.fn(), getObjectRange: vi.fn() };
 });
-vi.mock("@/lib/video-vertical", () => ({
-  youtubeSourceKey: vi.fn(async (videoKey: string) => ({ key: videoKey, converted: false })),
-}));
 vi.mock("@/lib/email", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/email")>();
   return { ...actual, sendAgencyNoticeEmail: vi.fn(async () => ({ sent: true })) };
@@ -52,7 +49,6 @@ import {
   putChunk,
   refreshTiktokTokens,
 } from "@/lib/tiktok";
-import { youtubeSourceKey } from "@/lib/video-vertical";
 import { createAgency, createClient, resetDb } from "@tests/helpers/db";
 import { createPortalPost } from "@tests/helpers/portal";
 import { qstashMock, resetQstashMock } from "@tests/helpers/qstash";
@@ -142,11 +138,13 @@ describe("TikTok — gönderim", () => {
     expect(decryptSecret(channel.refreshToken!)).toBe("rft.2");
   });
 
-  it("kare video dikey kopyasıyla gider", async () => {
+  // Dikey çevirme 2026-12-08'de kapatıldı: TikTok'a da özgün dosya gider.
+  it("video özgün dosyasıyla gider", async () => {
     const pub = await publication();
-    vi.mocked(youtubeSourceKey).mockResolvedValueOnce({ key: "v/x.dikey.mp4", converted: true });
+    const post = await db.post.findUniqueOrThrow({ where: { id: postId } });
     await runPlatformUpload(pub.id);
-    expect(vi.mocked(headObject)).toHaveBeenCalledWith("v/x.dikey.mp4");
+    expect(vi.mocked(headObject)).toHaveBeenCalledWith(post.videoKey);
+    expect(new Set(vi.mocked(getObjectRange).mock.calls.map((c) => c[0]))).toEqual(new Set([post.videoKey]));
   });
 
   it("2. koşu: taslak gelen kutusunda → gönderildi, slot kapanır, açıklama bildirimi gider", async () => {
