@@ -42,8 +42,9 @@ export const TIKTOK_SCOPES = ["user.info.basic", "video.upload"] as const;
 
 /**
  * 24 saatte en fazla bu kadar bekleyen taslak. Portal TikTok saat sayısını
- * da bununla sınırlar; tick son 24 saatte bu kadar gönderim gördüyse slotu
- * boş geçer (video harcanmaz).
+ * bununla sınırlar. Tick önceden SAYMAZ (müşteri paylaştıkça sınır açılır,
+ * gönderim sayımı bunu görmez); dolduğunu TikTok'un `spam_risk_*` cevabı
+ * söyler ve işçi slotu video harcamadan boş geçer.
  */
 export const TIKTOK_PENDING_SHARE_LIMIT = 5;
 

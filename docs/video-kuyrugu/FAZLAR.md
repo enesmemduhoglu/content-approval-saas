@@ -40,8 +40,9 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
     sonra 60 sn gecikmeli mesajla durum. `externalId` baytlardan ÖNCE;
     `uploadUri = null` = "baytlar gitti". 5 taslak / hesap yasağı = kota
     (slot boş, video harcanmaz).
-  - Tick: son 24 saatte 5 TikTok gönderimi varsa slot boş. Portal TikTok
-    saat tavanı 5.
+  - Tick taslak sınırını önceden saymaz (2026-12-14'e kadar sayıyordu: kayan
+    24 saat dünkü aynı slotu da alıp 5 saatte 4 taslak gönderiyordu); sınırı
+    TikTok'un `spam_risk_*` cevabı söyler. Portal TikTok saat tavanı 5.
   - Portal: TikTok kartı bağlanabilir, dönüş mesajları platforma göre
     (`izin` = `video.upload` kapatılmış); video detayında "Taslak
     gönderildi" ve "Açıklamayı kopyala"; taslak düşünce push.

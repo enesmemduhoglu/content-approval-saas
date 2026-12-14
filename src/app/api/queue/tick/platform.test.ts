@@ -391,29 +391,19 @@ describe("tick — TikTok slotu (V13d)", () => {
     });
   });
 
-  // TikTok 24 saatte en fazla 5 bekleyen taslak kabul ediyor; altıncıyı denemek
-  // 403 alırdı. Slot boş geçer, video seçilmez.
-  it("son 24 saatte 5 taslak gittiyse slot boş, video harcanmaz", async () => {
+  // Tick taslak sınırını önceden SAYMAZ: sınır *bekleyen* taslak üzerine ve
+  // müşteri paylaştıkça açılır. Eski kayan sayım dünkü aynı saati de pencereye
+  // alıp her gün bir slotu boşa geçiriyordu. Sınırı TikTok'un `spam_risk_*`
+  // cevabı söyler; o dal `platform-upload-tiktok.test.ts`'te sınanıyor.
+  it("son 24 saatte 5 taslak gitmiş olsa da video ayrılır", async () => {
     const { agency, client, slotAt } = await seedTiktok();
     await sentToTiktok(agency.id, client.id, 5, new Date(slotAt.getTime() - 3 * 60 * 60 * 1000));
     const fresh = await createQueuePost(agency.id, client.id);
 
-    await POST(slotWake());
-
-    const run = await db.slotRun.findFirstOrThrow({ where: { clientId: client.id, platform: "tiktok" } });
-    expect(run).toMatchObject({ outcome: "empty" });
-    expect(run.detail).toContain("5 taslak");
-    expect(await db.postPublication.count({ where: { postId: fresh.id } })).toBe(0);
-  });
-
-  it("5 taslak 24 saatten eskiyse sınır işlemez", async () => {
-    const { agency, client, slotAt } = await seedTiktok();
-    await sentToTiktok(agency.id, client.id, 5, new Date(slotAt.getTime() - 25 * 60 * 60 * 1000));
-    await createQueuePost(agency.id, client.id);
-
     const body = await (await POST(slotWake())).json();
 
     expect(body.platformQueued).toBe(1);
+    expect(await db.postPublication.count({ where: { postId: fresh.id } })).toBe(1);
   });
 
   it("TikTok env'i yoksa slot hiç üretilmez", async () => {
