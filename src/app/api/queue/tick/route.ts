@@ -23,7 +23,6 @@ import { activePlatformSchedules, youtubeQuotaWindow, type ActiveSchedule } from
 import { sweepPlatformUploads } from "@/lib/platform-upload";
 import { enqueuePlatformUpload } from "@/lib/qstash";
 import { youtubeDailyLimit } from "@/lib/youtube";
-import { TIKTOK_PENDING_SHARE_LIMIT } from "@/lib/tiktok";
 import {
   advanceAdCounter,
   attachPostToSlotRun,
@@ -31,7 +30,6 @@ import {
   claimAdForSlot,
   claimPostForSlot,
   claimPublication,
-  countClientPlatformUploads,
   countPlatformUploads,
   claimSlotRun,
   closeOrphanSlotRuns,
@@ -355,22 +353,12 @@ async function processPlatformSlots(
       continue;
     }
 
-    if (platform === "tiktok") {
-      // TikTok 24 saatte en fazla 5 bekleyen taslak kabul ediyor; altıncıyı
-      // denemek 403 alıp slotu yine boş geçirirdi — burada sormak ucuz.
-      const since = new Date(slot.slotAt.getTime() - 24 * 60 * 60 * 1000);
-      if ((await countClientPlatformUploads(client.id, "tiktok", since, slot.slotAt)) >= TIKTOK_PENDING_SHARE_LIMIT) {
-        await finishSlotRun(
-          client.id,
-          slot.slotAt,
-          { outcome: "empty", detail: "TikTok'un 24 saatlik 5 taslak sınırı doldu — video harcanmadı" },
-          "video",
-          platform
-        );
-        stats.empty += 1;
-        continue;
-      }
-    }
+    // TikTok'un 5 taslak sınırı burada önceden SAYILMAZ. Sınır *bekleyen*
+    // taslak üzerine: müşteri paylaştıkça açılır, bizim gönderim sayımımız bunu
+    // göremez. Kayan 24 saatlik sayım her gün aynı saatlerde dünkü aynı slotu da
+    // pencereye alıp günde bir slotu boş geçiriyordu (5 saatte 4 taslak,
+    // 2026-12-11..13). Sınır gerçekten doluysa TikTok `spam_risk_*` döner ve
+    // işçi slotu video harcamadan boş geçer (`platform-upload.ts`).
 
     if (platform === "youtube") {
       const window = youtubeQuotaWindow(now);

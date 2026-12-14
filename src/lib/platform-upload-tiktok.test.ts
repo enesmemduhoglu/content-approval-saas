@@ -164,7 +164,10 @@ describe("TikTok — gönderim", () => {
   it("hâlâ işleniyor: bir dakika sonra yeniden sorar", async () => {
     const pub = await publication({ externalId: "v_inbox_file~1" });
     vi.mocked(fetchPostStatus).mockResolvedValue({ state: "processing", uploadedBytes: 40 * MB });
-    expect(await runPlatformUpload(pub.id)).toBe("continue");
+    // Saat açıkça verilir: gerçek saatle bu test SLOT'tan bir saat sonra
+    // (2026-12-10 08:00) zaman aşımı dalına düşüp kendiliğinden kırmızıya döndü.
+    const soon = () => SLOT.getTime() + 60_000;
+    expect(await runPlatformUpload(pub.id, soon)).toBe("continue");
     expect(await row(pub.id)).toMatchObject({ status: "claimed", externalId: "v_inbox_file~1" });
     expect(qstashMock.published[0]).toMatchObject({ delay: TIKTOK_STATUS_DELAY_S });
   });
