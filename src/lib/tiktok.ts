@@ -84,6 +84,21 @@ export class TikTokError extends Error {
 }
 
 /**
+ * Parçanın baytları eksik gitti (R2 kısa okudu ya da TikTok `Content-Range`
+ * yanıtında daha azını aldığını söyledi). Geçici sayılır ama gönderim
+ * KURTARILMAZ: TikTok sıradaki parçayı boşluğa bakmadan ekliyor ve taslak
+ * boşluğa kadar oynayıp kesiliyor (2026-12-20: 16,4 sn'lik video 4,6 sn
+ * düştü). Çağıran publish_id'yi unutur ki yeniden denemede "o gönderim teslim
+ * edildi mi" sorusu bozuk taslağı gönderildi saymasın.
+ */
+export class TikTokIncompleteChunkError extends TikTokError {
+  constructor(message: string, status?: number) {
+    super("transient", message, status);
+    this.name = "TikTokIncompleteChunkError";
+  }
+}
+
+/**
  * Hesap ya da uygulama düzeyindeki ret: bu VİDEOYA özgü değil, sıradaki de
  * aynı cevabı alır. Videoyu kalıcı kaybetmek yerine slot boş geçer.
  */
@@ -315,14 +330,33 @@ export async function putChunk(input: {
     },
     "TikTok parça yükleme"
   );
-  if (res.status === 201) return true;
-  if (res.status === 206) return false;
+  if (res.status === 201 || res.status === 206) {
+    // TikTok her parçadan sonra o ana kadar aldığı aralığı söylüyor
+    // (`Content-Range: bytes 0-SON/TOPLAM`). Eskiden okunmuyordu ve sonraki
+    // parça körlemesine bir sonraki ofsetten gidiyordu; YouTube bunu
+    // `progressFrom` ile hep sunucunun söylediğinden yapıyor. Başlık yoksa
+    // (doküman var diyor) eski davranış: 2xx'e güvenilir.
+    const received = receivedEnd(res.headers.get("content-range"));
+    if (received !== null && received !== end) {
+      throw new TikTokIncompleteChunkError(
+        `TikTok parçanın tamamını almadı: ${received + 1}/${end + 1} bayt (HTTP ${res.status})`,
+        res.status
+      );
+    }
+    return res.status === 201;
+  }
   // 403 = `upload_url`in süresi geçti; yeni yükleme açılmalı (geçici sayılır,
   // işçi yeniden denemede baştan başlatır). 416 = aralık kaydı; aynı.
   if (res.status === 403 || res.status === 416) {
     throw new TikTokError("transient", `TikTok parça yükleme: HTTP ${res.status}`, res.status);
   }
   throw await classifyResponse(res, "TikTok parça yükleme");
+}
+
+/** `bytes 0-1234/5000` → 1234; biçim tanınmazsa `null` (yokmuş gibi). */
+export function receivedEnd(header: string | null): number | null {
+  const m = header?.match(/bytes\s+\d+-(\d+)\/\d+/i);
+  return m ? Number(m[1]) : null;
 }
 
 export type TikTokPostStatus =
