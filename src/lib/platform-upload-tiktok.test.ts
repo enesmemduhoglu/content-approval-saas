@@ -43,6 +43,7 @@ import {
 import {
   TIKTOK_CHUNK,
   TikTokError,
+  TikTokIncompleteChunkError,
   classifyFailReason,
   fetchPostStatus,
   initInboxUpload,
@@ -266,6 +267,36 @@ describe("TikTok — hatalar", () => {
     const pub = await publication();
     vi.mocked(putChunk).mockRejectedValue(new TikTokError("transient", "TikTok parça yükleme: HTTP 503", 503));
     expect(await runPlatformUpload(pub.id)).toBe("retry");
-    expect(await row(pub.id)).toMatchObject({ status: "claimed", attempts: 1 });
+    // Ağ hatasında publish_id kalır: gönderim TikTok'a ulaşmış olabilir.
+    expect(await row(pub.id)).toMatchObject({ status: "claimed", attempts: 1, externalId: "v_inbox_file~1" });
+  });
+
+  // 2026-12-20: 16,4 sn'lik videonun taslağı 4,6 sn çıktı — TikTok'taki kopya
+  // kaynağın ilk ~8,5 MB'ı kadardı. Kısa dilim TikTok'a hiç gitmemeli.
+  it("R2 dilimi kısa okunursa parça gönderilmez, gönderim unutulup yeniden denenir", async () => {
+    const pub = await publication();
+    vi.mocked(getObjectRange).mockImplementation(async (_k, start, end) =>
+      new Uint8Array(start === 0 ? Math.floor((end - start + 1) / 2) : end - start + 1)
+    );
+    expect(await runPlatformUpload(pub.id)).toBe("retry");
+    expect(vi.mocked(putChunk)).not.toHaveBeenCalled();
+    expect(await row(pub.id)).toMatchObject({ status: "claimed", attempts: 1, externalId: null, uploadUri: null });
+  });
+
+  it("TikTok son parçayı eksik aldıysa bozuk gönderim teslim edildi sayılmaz", async () => {
+    const pub = await publication();
+    vi.mocked(putChunk).mockImplementation(async ({ start, bytes, size }) => {
+      if (start + bytes.length >= size) throw new TikTokIncompleteChunkError("TikTok parçanın tamamını almadı", 201);
+      return false;
+    });
+    expect(await runPlatformUpload(pub.id)).toBe("retry");
+    expect(await row(pub.id)).toMatchObject({ status: "claimed", attempts: 1, externalId: null, uploadUri: null });
+
+    // Yeniden deneme eski publish_id'yi sormaz, yeni gönderim açar.
+    vi.mocked(putChunk).mockImplementation(async ({ start, bytes, size }) => start + bytes.length >= size);
+    vi.mocked(initInboxUpload).mockResolvedValue({ publishId: "v_inbox_file~2", uploadUrl: "https://open-upload.example/u2" });
+    expect(await runPlatformUpload(pub.id)).toBe("continue");
+    expect(vi.mocked(fetchPostStatus)).not.toHaveBeenCalled();
+    expect(await row(pub.id)).toMatchObject({ externalId: "v_inbox_file~2", uploadUri: null });
   });
 });

@@ -3,6 +3,7 @@ import {
   TIKTOK_CHUNK,
   TIKTOK_MIN_CHUNK,
   TikTokError,
+  TikTokIncompleteChunkError,
   chunkPlan,
   chunkRange,
   classifyCode,
@@ -10,6 +11,7 @@ import {
   fetchPostStatus,
   initInboxUpload,
   putChunk,
+  receivedEnd,
   refreshTiktokTokens,
   tiktokAuthorizationUrl,
 } from "@/lib/tiktok";
@@ -148,6 +150,30 @@ describe("yükleme uçları", () => {
     expect(await putChunk({ uploadUrl: "https://u", bytes, start: 0, size: 20, contentType: "video/mp4" })).toBe(false);
     expect(await putChunk({ uploadUrl: "https://u", bytes, start: 10, size: 20, contentType: "video/mp4" })).toBe(true);
     expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ "Content-Range": "bytes 10-19/20", "Content-Length": "10" });
+  });
+
+  it("parça: TikTok'un Content-Range'i eksik alım söylüyorsa eksik-parça hatası", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-4/20" } }));
+    await expect(
+      putChunk({ uploadUrl: "https://u", bytes: new Uint8Array(10), start: 0, size: 20, contentType: "video/mp4" })
+    ).rejects.toBeInstanceOf(TikTokIncompleteChunkError);
+  });
+
+  it("parça: Content-Range tam alımı söylüyorsa devam", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-9/20" } }));
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 201, headers: { "Content-Range": "bytes 0-19/20" } }));
+    const bytes = new Uint8Array(10);
+    expect(await putChunk({ uploadUrl: "https://u", bytes, start: 0, size: 20, contentType: "video/mp4" })).toBe(false);
+    expect(await putChunk({ uploadUrl: "https://u", bytes, start: 10, size: 20, contentType: "video/mp4" })).toBe(true);
+  });
+
+  it.each([
+    ["bytes 0-1234/5000", 1234],
+    ["bytes 0-0/1", 0],
+    [null, null],
+    ["garip", null],
+  ])("receivedEnd(%s) → %s", (header, expected) => {
+    expect(receivedEnd(header)).toBe(expected);
   });
 
   it("parça 403 (upload_url süresi geçti) geçici", async () => {

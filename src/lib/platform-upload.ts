@@ -22,6 +22,7 @@ import {
 } from "@/lib/youtube";
 import {
   TikTokError,
+  TikTokIncompleteChunkError,
   chunkPlan,
   chunkRange,
   fetchPostStatus,
@@ -319,6 +320,12 @@ async function runTiktok(pub: Publication, startedAt: number, clock: () => numbe
       }
       const { start, end } = chunkRange(plan, index, size);
       const bytes = await getObjectRange(source.key, start, end);
+      // Kısa okunan dilim TikTok'a gitmez: `putChunk` Content-Range'i eldeki
+      // bayttan kurduğu için kısa parça "tutarlı" görünür, sıradaki parça
+      // boşluğun ötesinden eklenir ve taslak o noktada kesilir.
+      if (bytes.length !== end - start + 1) {
+        throw new TikTokIncompleteChunkError(`R2 dilimi eksik okundu: ${bytes.length}/${end - start + 1} bayt`);
+      }
       await putChunk({ uploadUrl, bytes, start, size, contentType });
       // Canlılık: süpürücü bu denemeyi ölü sanmasın.
       await db.postPublication.updateMany({ where: { id: pub.id, status: "uploading" }, data: { error: null } });
@@ -332,6 +339,17 @@ async function runTiktok(pub: Publication, startedAt: number, clock: () => numbe
     return scheduleTiktokCheck(pub.id);
   } catch (error) {
     if (!(error instanceof TikTokError)) throw error;
+    if (error instanceof TikTokIncompleteChunkError) {
+      // Bu gönderim bozuk: son parçada fark edildiyse TikTok işlemeye çoktan
+      // başladı ve "teslim edildi" diyecek. publish_id unutulur ki yeniden
+      // deneme onu sormasın, temiz bir gönderim açsın. (Diğer geçici hatalarda
+      // publish_id BİLEREK kalır: ulaşmış bir gönderime ikinci taslak açılmasın.)
+      console.error(`[platform-upload] ${pub.id} TikTok parçası eksik:`, error.message);
+      await db.postPublication.updateMany({
+        where: { id: pub.id, status: "uploading" },
+        data: { externalId: null, uploadUri: null },
+      });
+    }
     return handleTiktokError(pub, error);
   }
 }
