@@ -238,20 +238,19 @@ export function withClientPickLock<T>(
  * ayrılamaz. Geçici hatayla `failed` kalmış (deneme hakkı olan) satır yeni
  * slota yeniden ayrılır; `uploadUri` korunur, işçi oradan devam etmeyi dener.
  * `null` = başkası aldı ya da bu platformda artık aday değil.
+ *
+ * Bu fonksiyon HİÇBİR sorgusunun hata vermesine izin vermez: transaction
+ * içinde koşuyor ve Postgres'te tek bir hatalı sorgu transaction'ın geri
+ * kalanını iptal eder (25P02). Eski hâli önce `create` deneyip P2002'yi JS'te
+ * yutuyordu; ardından gelen `updateMany` iptal edilmiş transaction'a çarpıp
+ * müşterinin bütün tick'ini düşürdü (2026-12-21 15:00, yeniden açılacak satırın
+ * prod'daki ilk görülüşü). Bu yüzden sıra: önce koşullu yeniden açma, sonra
+ * çakışmada sessizce hiçbir şey yapmayan ekleme (`ON CONFLICT DO NOTHING`).
  */
 export async function claimPublication(
   tx: Prisma.TransactionClient,
   input: { postId: string; clientId: string; platform: Platform; slotAt: Date; maxAttempts: number }
 ): Promise<string | null> {
-  try {
-    const row = await tx.postPublication.create({
-      data: { postId: input.postId, clientId: input.clientId, platform: input.platform, slotAt: input.slotAt },
-      select: { id: true },
-    });
-    return row.id;
-  } catch (error) {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
-  }
   const reopened = await tx.postPublication.updateMany({
     where: {
       postId: input.postId,
@@ -261,7 +260,15 @@ export async function claimPublication(
     },
     data: { status: "claimed", slotAt: input.slotAt, error: null },
   });
-  if (reopened.count !== 1) return null;
+  if (reopened.count !== 1) {
+    // Satır yoksa eklenir; varsa (başkası aldı, deneme hakkı bitti ya da
+    // yayında) eklenmez ve `null` döner — UNIQUE hakem olmaya devam ediyor.
+    const created = await tx.postPublication.createMany({
+      data: [{ postId: input.postId, clientId: input.clientId, platform: input.platform, slotAt: input.slotAt }],
+      skipDuplicates: true,
+    });
+    if (created.count !== 1) return null;
+  }
   const row = await tx.postPublication.findUniqueOrThrow({
     where: { postId_platform: { postId: input.postId, platform: input.platform } },
     select: { id: true },

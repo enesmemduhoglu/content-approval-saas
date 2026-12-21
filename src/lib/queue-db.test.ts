@@ -3,11 +3,13 @@ import { db } from "@/lib/db";
 import {
   autoApprovePost,
   claimPostForSlot,
+  claimPublication,
   claimSlotRun,
   closeOrphanSlotRuns,
   finishSlotRun,
   loadQueue,
   recordSlotOutcomeForPost,
+  withClientPickLock,
 } from "./queue-db";
 import { createAgency, createInstagramClient, resetDb } from "@tests/helpers/db";
 import { createQueuePost } from "@tests/helpers/queue";
@@ -102,6 +104,82 @@ describe("claimPostForSlot", () => {
     expect(
       await claimPostForSlot({ clientId: client.id, postId: post.id, slotAt: SLOT, now: SLOT })
     ).toBe(true);
+  });
+});
+
+// Hepsi GERÇEK bir transaction içinde (`withClientPickLock`) koşar: tick
+// fonksiyonu böyle çağırıyor. Transaction dışında P2002 hiçbir şeyi bozmaz,
+// içinde ise sonraki her sorguyu 25P02 ile düşürür — 2026-12-21'de prod'da
+// tick'i deviren hata buydu ve transaction'sız bir test onu göremezdi.
+describe("claimPublication", () => {
+  const NEW_SLOT = new Date("2026-09-26T16:00:00Z");
+  const claim = (clientId: string, postId: string) =>
+    withClientPickLock(clientId, async (tx) => {
+      const id = await claimPublication(tx, {
+        postId,
+        clientId,
+        platform: "tiktok",
+        slotAt: NEW_SLOT,
+        maxAttempts: 3,
+      });
+      // Transaction claim'den sonra hâlâ kullanılabilir olmalı (tick burada
+      // durmuyor, aynı transaction'da başka sorgular atıyor).
+      const after = await tx.postPublication.count();
+      return { id, after };
+    });
+
+  it("satırı yoksa claimed olarak açar", async () => {
+    const { agency, client } = await seed();
+    const post = await createQueuePost(agency.id, client.id);
+    const { id } = await claim(client.id, post.id);
+    const row = await db.postPublication.findUniqueOrThrow({ where: { id: id! } });
+    expect(row).toMatchObject({ postId: post.id, status: "claimed", attempts: 0, slotAt: NEW_SLOT });
+  });
+
+  it("deneme hakkı olan failed satırı aynı transaction'da yeniden açar", async () => {
+    const { agency, client } = await seed();
+    const post = await createQueuePost(agency.id, client.id);
+    const old = await db.postPublication.create({
+      data: {
+        postId: post.id,
+        clientId: client.id,
+        platform: "tiktok",
+        status: "failed",
+        attempts: 0,
+        slotAt: SLOT,
+        error: "TikTok parçanın tamamını almadı: 16777217/16777216 bayt (HTTP 206)",
+        uploadUri: "https://upload.example/oturum",
+      },
+    });
+    const { id, after } = await claim(client.id, post.id);
+    expect(id).toBe(old.id);
+    expect(after).toBe(1);
+    const row = await db.postPublication.findUniqueOrThrow({ where: { id: old.id } });
+    // attempts sıfırlanmaz, uploadUri korunur (işçi oradan devam etmeyi dener).
+    expect(row).toMatchObject({
+      status: "claimed",
+      attempts: 0,
+      error: null,
+      slotAt: NEW_SLOT,
+      uploadUri: "https://upload.example/oturum",
+    });
+  });
+
+  it.each([
+    ["deneme hakkı bitmiş failed", { status: "failed" as const, attempts: 3 }],
+    ["başka slotun aldığı", { status: "claimed" as const, attempts: 0 }],
+    ["yayınlanmış", { status: "published" as const, attempts: 1 }],
+  ])("%s satırı almaz, transaction'ı da bozmaz", async (_ad, durum) => {
+    const { agency, client } = await seed();
+    const post = await createQueuePost(agency.id, client.id);
+    await db.postPublication.create({
+      data: { postId: post.id, clientId: client.id, platform: "tiktok", slotAt: SLOT, ...durum },
+    });
+    const { id, after } = await claim(client.id, post.id);
+    expect(id).toBeNull();
+    expect(after).toBe(1);
+    const row = await db.postPublication.findFirstOrThrow({ where: { postId: post.id } });
+    expect(row).toMatchObject({ ...durum, slotAt: SLOT });
   });
 });
 

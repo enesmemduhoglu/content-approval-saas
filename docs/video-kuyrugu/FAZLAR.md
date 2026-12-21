@@ -7,10 +7,10 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-21 (TikTok `Content-Range` düzeltmesi)
+- **Son güncelleme:** 2026-12-21 (`claimPublication` transaction düzeltmesi)
 - **Yeni oturum buradan başlasın (2026-12-21):**
-  - **Açık iş:** #125'in yaktığı TikTok satırlarının kurtarılması (aşağıda,
-    deploy'dan sonra).
+  - **Açık iş:** sıfırlanan 4 TikTok satırının (aşağıda) bu düzeltmenin
+    deploy'undan sonraki slotlarda gerçekten seçilip yayınlandığını görmek.
   - **Canlıda gözlemlenecek** (kod bitti, gerçek kullanımda görülmedi):
     3+ parçalı (≥ 48 MiB) ilk TikTok yüklemesi — ara parçanın kümülatif bayt
     sayımı belgeye dayanıyor, prod'da yalnız ilk parçanınki görüldü;
@@ -27,6 +27,15 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
     yalnız ev Wi-Fi'sinde; aynı ağdaki bilgisayar açıyordu) — ağ/telefon
     tarafı, sonra kendiliğinden düzeldi. Tekrar ederse: saat + Wi-Fi/mobil +
     Safari'de de mi; istek sunucuya ulaşıyor mu diye `vercel logs requests`.
+- **2026-12-21 — `claimPublication` transaction'ı kendi kendine iptal ediyordu**
+  (`fix/claim-publication-transaction`). Önce `create` deneyip P2002'yi JS'te
+  yutuyor, sonra aynı transaction'da `updateMany` atıyordu; Postgres ilk hatadan
+  sonra transaction'ı iptal ettiği için ikinci sorgu 25P02 ile düşüp müşterinin
+  bütün tick'ini deviriyordu. Var olan bir yayın satırına çarpan HER seçimde
+  olurdu; prod'da ilk kez aşağıdaki kurtarmadan sonra, 21.12 15:00 TikTok
+  slotunda görüldü (slot boş geçti). Testler transaction dışında koştuğu için
+  yakalanmamıştı. Düzeltme: önce koşullu yeniden açma, sonra
+  `createMany({ skipDuplicates })`; testler artık `withClientPickLock` içinde.
 - **2026-12-21 — TikTok `Content-Range` bir bayt kaymıştı**
   (`fix/tiktok-content-range-sayi`). #125 parça yanıtındaki `bytes 0-N/TOPLAM`'ın
   N'ini son baytın sırası sandı; N alınan bayt SAYISI. 20.12 18:00'den beri her
@@ -35,8 +44,9 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
   yalnız kanıtlanmış eksik durdurur; 201'e bakılmaz (kopya taslak açmasın). R2
   dilim kontrolü (20.12 yarım video) duruyor. Son denemede düşen YouTube/TikTok
   yüklemesi artık `sendAlert` ile uyarır. Kurtarma: deploy'dan sonra bu hatayla
-  (`X/Y`, X = Y+1) `failed` kalan satırların `attempts`ı 0'a çekilir —
-  `openOnPlatform` onları yeniden aday yapar.
+  (`X/Y`, X = Y+1) `failed` kalan 4 satırın `attempts`ı 10:47Z'de 0'a çekildi —
+  `openOnPlatform` onları yeniden aday yapar (seçimleri yukarıdaki hatayı açığa
+  çıkardı).
 - **2026-12-08 — dikey çevirme kapatıldı** (`fix/dikey-cevirme-kapali`).
   Kullanıcı kare videonun Shorts'taki özgün hâlini (`SAUSBSSP1eg`) beyaz
   bantlı 9:16 hâlinden (`D1yrWrTkgrc`) daha iyi buldu; YouTube ve TikTok
