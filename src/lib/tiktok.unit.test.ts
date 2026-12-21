@@ -11,7 +11,7 @@ import {
   fetchPostStatus,
   initInboxUpload,
   putChunk,
-  receivedEnd,
+  receivedBytes,
   refreshTiktokTokens,
   tiktokAuthorizationUrl,
 } from "@/lib/tiktok";
@@ -152,19 +152,58 @@ describe("yükleme uçları", () => {
     expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ "Content-Range": "bytes 10-19/20", "Content-Length": "10" });
   });
 
-  it("parça: TikTok'un Content-Range'i eksik alım söylüyorsa eksik-parça hatası", async () => {
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-4/20" } }));
-    await expect(
-      putChunk({ uploadUrl: "https://u", bytes: new Uint8Array(10), start: 0, size: 20, contentType: "video/mp4" })
-    ).rejects.toBeInstanceOf(TikTokIncompleteChunkError);
+  // 2026-12-20/21: TikTok 16 MiB'lık ilk parçadan sonra bu başlığı döndü ve
+  // #125 onu "eksik" saydı (prod hatası: "16777217/16777216 bayt"); 4 slotun
+  // hepsi düştü. Başlıktaki N alınan bayt SAYISI. Örnek varsayımdan değil,
+  // gerçek yanıttan: önceki test `bytes 0-9/20`yi tam sanıp hatayı onaylıyordu.
+  it("parça: prod'daki gerçek yanıt (16 MiB sonrası bytes 0-16777216) tam alım sayılır", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-16777216/48000000" } })
+    );
+    const bytes = new Uint8Array(TIKTOK_CHUNK);
+    expect(
+      await putChunk({ uploadUrl: "https://u", bytes, start: 0, size: 48_000_000, contentType: "video/mp4" })
+    ).toBe(false);
   });
 
-  it("parça: Content-Range tam alımı söylüyorsa devam", async () => {
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-9/20" } }));
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 201, headers: { "Content-Range": "bytes 0-19/20" } }));
+  it("parça: Content-Range alınan bayt sayısını söylüyor, tamsa devam", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-10/20" } }));
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 201, headers: { "Content-Range": "bytes 0-20/20" } }));
     const bytes = new Uint8Array(10);
     expect(await putChunk({ uploadUrl: "https://u", bytes, start: 0, size: 20, contentType: "video/mp4" })).toBe(false);
     expect(await putChunk({ uploadUrl: "https://u", bytes, start: 10, size: 20, contentType: "video/mp4" })).toBe(true);
+  });
+
+  it("parça: TikTok gönderilenden azını aldığını söylüyorsa eksik-parça hatası", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-5/20" } }));
+    const out = putChunk({ uploadUrl: "https://u", bytes: new Uint8Array(10), start: 0, size: 20, contentType: "video/mp4" });
+    await expect(out).rejects.toBeInstanceOf(TikTokIncompleteChunkError);
+    await expect(out).rejects.toThrow("5/10 bayt");
+  });
+
+  it("parça: sayım kümülatif, önceki parçada kalan boşluk sonrakinde yakalanır", async () => {
+    // İkinci parça (10–19) gitti ama TikTok toplam 15 bayt diyor: ilkinden 5 bayt eksik.
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-15/30" } }));
+    await expect(
+      putChunk({ uploadUrl: "https://u", bytes: new Uint8Array(10), start: 10, size: 30, contentType: "video/mp4" })
+    ).rejects.toThrow("15/20 bayt");
+  });
+
+  it("parça: fazlası ya da tanınmayan başlık yüklemeyi durdurmaz", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-11/20" } }));
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 206, headers: { "Content-Range": "bytes */20" } }));
+    const bytes = new Uint8Array(10);
+    expect(await putChunk({ uploadUrl: "https://u", bytes, start: 0, size: 20, contentType: "video/mp4" })).toBe(false);
+    expect(await putChunk({ uploadUrl: "https://u", bytes, start: 0, size: 20, contentType: "video/mp4" })).toBe(false);
+  });
+
+  // 201'de TikTok taslağı işlemeye başlamıştır: hata fırlatmak onu geri
+  // almaz, yeniden deneme yalnızca kopya taslak açardı.
+  it("parça: 201'in başlığına bakılmaz, eksik dese bile tamam sayılır", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 201, headers: { "Content-Range": "bytes 0-19/20" } }));
+    expect(
+      await putChunk({ uploadUrl: "https://u", bytes: new Uint8Array(10), start: 10, size: 20, contentType: "video/mp4" })
+    ).toBe(true);
   });
 
   it.each([
@@ -172,8 +211,8 @@ describe("yükleme uçları", () => {
     ["bytes 0-0/1", 0],
     [null, null],
     ["garip", null],
-  ])("receivedEnd(%s) → %s", (header, expected) => {
-    expect(receivedEnd(header)).toBe(expected);
+  ])("receivedBytes(%s) → %s", (header, expected) => {
+    expect(receivedBytes(header)).toBe(expected);
   });
 
   it("parça 403 (upload_url süresi geçti) geçici", async () => {

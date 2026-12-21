@@ -7,11 +7,13 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
 > Her oturum bu bölümü güncelleyerek biter. Yeni oturum buradan başlar.
 > Yalnızca GÜNCEL durum yazılır; kapanmış işlerin ayrıntısı PR'larda ve git geçmişinde.
 
-- **Son güncelleme:** 2026-12-08 (V13d TikTok kodu)
-- **Yeni oturum buradan başlasın (2026-12-08):**
-  - **Açık iş:** V13d (`feat/v13d-tiktok`, aşağıda). Canlı deneme sandbox
-    anahtarlarını bekliyor.
+- **Son güncelleme:** 2026-12-21 (TikTok `Content-Range` düzeltmesi)
+- **Yeni oturum buradan başlasın (2026-12-21):**
+  - **Açık iş:** #125'in yaktığı TikTok satırlarının kurtarılması (aşağıda,
+    deploy'dan sonra).
   - **Canlıda gözlemlenecek** (kod bitti, gerçek kullanımda görülmedi):
+    3+ parçalı (≥ 48 MiB) ilk TikTok yüklemesi — ara parçanın kümülatif bayt
+    sayımı belgeye dayanıyor, prod'da yalnız ilk parçanınki görüldü;
     Furkan'ın 40–50 videoluk ilk büyük yüklemesi (#116); oturum bir dahaki
     düşüşünde PWA'nın siyah ekran yerine giriş açması (#118).
   - **Kullanıcının dış işleri:** OAuth doğrulaması (Search Console, logo,
@@ -25,6 +27,16 @@ Tasarım: [`README.md`](README.md) · Kararlar: [`KARARLAR.md`](KARARLAR.md)
     yalnız ev Wi-Fi'sinde; aynı ağdaki bilgisayar açıyordu) — ağ/telefon
     tarafı, sonra kendiliğinden düzeldi. Tekrar ederse: saat + Wi-Fi/mobil +
     Safari'de de mi; istek sunucuya ulaşıyor mu diye `vercel logs requests`.
+- **2026-12-21 — TikTok `Content-Range` bir bayt kaymıştı**
+  (`fix/tiktok-content-range-sayi`). #125 parça yanıtındaki `bytes 0-N/TOPLAM`'ın
+  N'ini son baytın sırası sandı; N alınan bayt SAYISI. 20.12 18:00'den beri her
+  yükleme ilk parçada "eksik" sayılıp 3 denemede `failed` oldu (sessiz, video
+  TikTok'a bir daha seçilmiyor). Düzeltme: N yalnız 206'da ve kümülatif okunur,
+  yalnız kanıtlanmış eksik durdurur; 201'e bakılmaz (kopya taslak açmasın). R2
+  dilim kontrolü (20.12 yarım video) duruyor. Son denemede düşen YouTube/TikTok
+  yüklemesi artık `sendAlert` ile uyarır. Kurtarma: deploy'dan sonra bu hatayla
+  (`X/Y`, X = Y+1) `failed` kalan satırların `attempts`ı 0'a çekilir —
+  `openOnPlatform` onları yeniden aday yapar.
 - **2026-12-08 — dikey çevirme kapatıldı** (`fix/dikey-cevirme-kapali`).
   Kullanıcı kare videonun Shorts'taki özgün hâlini (`SAUSBSSP1eg`) beyaz
   bantlı 9:16 hâlinden (`D1yrWrTkgrc`) daha iyi buldu; YouTube ve TikTok
