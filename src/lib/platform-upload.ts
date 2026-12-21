@@ -2,6 +2,7 @@ import type { Platform, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { tryDecryptSecret } from "@/lib/crypto";
 import { notifyAgencyTeam } from "@/lib/agency-notify";
+import { sendAlert } from "@/lib/alerts";
 import { markChannelRevoked, PLATFORM_LABEL, tiktokAccessToken, type ChannelPlatform } from "@/lib/channels";
 import { MAX_PUBLICATION_ATTEMPTS } from "@/lib/platform-pick";
 import { enqueuePlatformUpload } from "@/lib/qstash";
@@ -340,9 +341,9 @@ async function runTiktok(pub: Publication, startedAt: number, clock: () => numbe
   } catch (error) {
     if (!(error instanceof TikTokError)) throw error;
     if (error instanceof TikTokIncompleteChunkError) {
-      // Bu gönderim bozuk: son parçada fark edildiyse TikTok işlemeye çoktan
-      // başladı ve "teslim edildi" diyecek. publish_id unutulur ki yeniden
-      // deneme onu sormasın, temiz bir gönderim açsın. (Diğer geçici hatalarda
+      // Bu gönderim bozuk ve dosya tamamlanmadan (201'den önce) fark edildi,
+      // yani TikTok onu taslağa çevirmez. publish_id unutulur ki yeniden deneme
+      // onu sormasın, temiz bir gönderim açsın. (Diğer geçici hatalarda
       // publish_id BİLEREK kalır: ulaşmış bir gönderime ikinci taslak açılmasın.)
       console.error(`[platform-upload] ${pub.id} TikTok parçası eksik:`, error.message);
       await db.postPublication.updateMany({
@@ -442,6 +443,21 @@ async function retryOrFail(pub: Publication, detail: string): Promise<UploadOutc
     data: { status: "failed", attempts, error: detail.slice(0, 500) },
   });
   await finishSlot(pub, { outcome: "failed", detail });
+  // Video bu platforma bir daha seçilmez (`openOnPlatform`). Bu dal eskiden
+  // sessizdi: 2026-12-20/21'de TikTok'un her yüklemesi burada bitti ve bir gün
+  // kimse fark etmedi. Uyarı operatöre gider (ajansa giden `failPermanent`
+  // bildiriminden ayrı); anahtar hatadan türer ki aynı hata tek mail olsun
+  // (`publish-post.ts`teki desen).
+  const label = PLATFORM_LABEL[pub.platform as ChannelPlatform];
+  await sendAlert(
+    `platform-upload:failed:${pub.platform}:${detail.slice(0, 80)}`,
+    `${label} yüklemesi ${MAX_PUBLICATION_ATTEMPTS} denemede başarısız`,
+    {
+      postId: pub.postId,
+      detail: detail.slice(0, 300),
+      etki: `Video ${label}'a bir daha seçilmez; sebep sistemse satırın attempts'ı sıfırlanmalı.`,
+    }
+  );
   return "failed";
 }
 

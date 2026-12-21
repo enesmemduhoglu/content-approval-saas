@@ -84,12 +84,13 @@ export class TikTokError extends Error {
 }
 
 /**
- * Parçanın baytları eksik gitti (R2 kısa okudu ya da TikTok `Content-Range`
- * yanıtında daha azını aldığını söyledi). Geçici sayılır ama gönderim
- * KURTARILMAZ: TikTok sıradaki parçayı boşluğa bakmadan ekliyor ve taslak
- * boşluğa kadar oynayıp kesiliyor (2026-12-20: 16,4 sn'lik video 4,6 sn
- * düştü). Çağıran publish_id'yi unutur ki yeniden denemede "o gönderim teslim
- * edildi mi" sorusu bozuk taslağı gönderildi saymasın.
+ * Parçanın baytları eksik gitti (R2 kısa okudu ya da TikTok bir ara parçadan
+ * sonra `Content-Range`'te daha azını aldığını söyledi). Geçici sayılır ama
+ * gönderim KURTARILMAZ: TikTok sıradaki parçayı boşluğa bakmadan ekliyor ve
+ * taslak boşluğa kadar oynayıp kesiliyor (2026-12-20: 16,4 sn'lik video 4,6 sn
+ * düştü). İkisi de dosya tamamlanmadan (201'den önce) fark edilir, yani yarım
+ * gönderim taslağa dönüşmez; çağıran publish_id'yi unutur ve yeniden deneme
+ * temiz bir gönderim açar.
  */
 export class TikTokIncompleteChunkError extends TikTokError {
   constructor(message: string, status?: number) {
@@ -330,20 +331,30 @@ export async function putChunk(input: {
     },
     "TikTok parça yükleme"
   );
-  if (res.status === 201 || res.status === 206) {
-    // TikTok her parçadan sonra o ana kadar aldığı aralığı söylüyor
-    // (`Content-Range: bytes 0-SON/TOPLAM`). Eskiden okunmuyordu ve sonraki
-    // parça körlemesine bir sonraki ofsetten gidiyordu; YouTube bunu
-    // `progressFrom` ile hep sunucunun söylediğinden yapıyor. Başlık yoksa
-    // (doküman var diyor) eski davranış: 2xx'e güvenilir.
-    const received = receivedEnd(res.headers.get("content-range"));
-    if (received !== null && received !== end) {
+  // 201 = dosya tamam, TikTok taslağı işlemeye başladı. Başlığına BİLEREK
+  // bakılmaz: bu noktada fark edilen eksik taslağı geri alamaz, yeniden deneme
+  // yalnızca kopya taslak açardı. Üstelik 201'in başlığı prod'da hiç
+  // görülmedi; doğrulanmamış bir başlık okuması 2026-12-20'de her yüklemeyi
+  // düşürdü. Son parçanın bütünlüğü gönderimden ÖNCE, işçideki R2 dilim
+  // kontrolüyle sağlanıyor.
+  if (res.status === 201) return true;
+  if (res.status === 206) {
+    // TikTok ara parçadan sonra o ana kadar ALDIĞI BAYT SAYISINI söylüyor:
+    // `bytes 0-N/TOPLAM`'daki N son baytın sırası değil, adet (doküman: "the
+    // number of bytes received so far"; prod: 16 MiB'lık ilk parçadan sonra
+    // `bytes 0-16777216/…`). #125 N'i son bayt sanıp her yüklemeyi ilk
+    // parçada "eksik" saydı (2026-12-20/21, 4 slot). Yüklemeyi yalnızca
+    // kanıtlanmış EKSİK durdurur; fazlası ya da tanınmayan biçim eski
+    // davranışa düşer (2xx'e güvenilir).
+    const expected = input.start + input.bytes.length;
+    const received = receivedBytes(res.headers.get("content-range"));
+    if (received !== null && received < expected) {
       throw new TikTokIncompleteChunkError(
-        `TikTok parçanın tamamını almadı: ${received + 1}/${end + 1} bayt (HTTP ${res.status})`,
-        res.status
+        `TikTok parçanın tamamını almadı: ${received}/${expected} bayt (HTTP 206)`,
+        206
       );
     }
-    return res.status === 201;
+    return false;
   }
   // 403 = `upload_url`in süresi geçti; yeni yükleme açılmalı (geçici sayılır,
   // işçi yeniden denemede baştan başlatır). 416 = aralık kaydı; aynı.
@@ -353,8 +364,8 @@ export async function putChunk(input: {
   throw await classifyResponse(res, "TikTok parça yükleme");
 }
 
-/** `bytes 0-1234/5000` → 1234; biçim tanınmazsa `null` (yokmuş gibi). */
-export function receivedEnd(header: string | null): number | null {
+/** `bytes 0-1234/5000` → 1234 (TikTok'un aldığı bayt SAYISI); biçim tanınmazsa `null` (yokmuş gibi). */
+export function receivedBytes(header: string | null): number | null {
   const m = header?.match(/bytes\s+\d+-(\d+)\/\d+/i);
   return m ? Number(m[1]) : null;
 }

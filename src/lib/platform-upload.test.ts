@@ -21,9 +21,14 @@ vi.mock("@/lib/email", async (importOriginal) => {
 vi.mock("@/lib/push", () => ({
   notifyClientUsers: vi.fn(async () => ({ sent: 1, removed: 0, failed: 0 })),
 }));
+vi.mock("@/lib/alerts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/alerts")>();
+  return { ...actual, sendAlert: vi.fn(async () => {}) };
+});
 vi.mock("@upstash/qstash", async () => (await import("@tests/helpers/qstash")).qstashModule());
 
 import { db } from "@/lib/db";
+import { sendAlert } from "@/lib/alerts";
 import { encryptSecret } from "@/lib/crypto";
 import { sendAgencyNoticeEmail } from "@/lib/email";
 import { getObjectRange, headObject } from "@/lib/storage-r2";
@@ -224,9 +229,17 @@ describe("runPlatformUpload — hatalar", () => {
     expect(await runPlatformUpload(pub.id)).toBe("retry");
     expect(await row(pub.id)).toMatchObject({ status: "claimed", attempts: 1 });
     expect(await runPlatformUpload(pub.id)).toBe("retry");
+    expect(vi.mocked(sendAlert)).not.toHaveBeenCalled();
     expect(await runPlatformUpload(pub.id)).toBe("failed");
     expect(await row(pub.id)).toMatchObject({ status: "failed", attempts: 3 });
     expect(await slotRun()).toMatchObject({ outcome: "failed" });
+    // Video YouTube'a bir daha seçilmeyecek: operatör bunu duymalı.
+    expect(vi.mocked(sendAlert)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendAlert)).toHaveBeenCalledWith(
+      expect.stringContaining("platform-upload:failed:youtube"),
+      "YouTube yüklemesi 3 denemede başarısız",
+      expect.objectContaining({ postId })
+    );
   });
 
   it("süre dolarsa kaldığı yeri bırakıp kendine devam mesajı atar", async () => {

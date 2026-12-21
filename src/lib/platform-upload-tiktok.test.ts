@@ -27,9 +27,14 @@ vi.mock("@/lib/email", async (importOriginal) => {
 vi.mock("@/lib/push", () => ({
   notifyClientUsers: vi.fn(async () => ({ sent: 1, removed: 0, failed: 0 })),
 }));
+vi.mock("@/lib/alerts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/alerts")>();
+  return { ...actual, sendAlert: vi.fn(async () => {}) };
+});
 vi.mock("@upstash/qstash", async () => (await import("@tests/helpers/qstash")).qstashModule());
 
 import { db } from "@/lib/db";
+import { sendAlert } from "@/lib/alerts";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { sendAgencyNoticeEmail } from "@/lib/email";
 import { notifyClientUsers } from "@/lib/push";
@@ -283,11 +288,13 @@ describe("TikTok — hatalar", () => {
     expect(await row(pub.id)).toMatchObject({ status: "claimed", attempts: 1, externalId: null, uploadUri: null });
   });
 
-  it("TikTok son parçayı eksik aldıysa bozuk gönderim teslim edildi sayılmaz", async () => {
+  // Eksik parça yalnızca ara parçada (206) fark edilir: 201'de TikTok taslağı
+  // işlemeye başlamıştır ve `putChunk` onun başlığına bakmaz.
+  it("TikTok ara parçayı eksik aldıysa gönderim unutulur, yeniden deneme yenisini açar", async () => {
     const pub = await publication();
-    vi.mocked(putChunk).mockImplementation(async ({ start, bytes, size }) => {
-      if (start + bytes.length >= size) throw new TikTokIncompleteChunkError("TikTok parçanın tamamını almadı", 201);
-      return false;
+    vi.mocked(putChunk).mockImplementation(async ({ start }) => {
+      if (start === 0) throw new TikTokIncompleteChunkError("TikTok parçanın tamamını almadı: 5/16777216 bayt (HTTP 206)", 206);
+      return true;
     });
     expect(await runPlatformUpload(pub.id)).toBe("retry");
     expect(await row(pub.id)).toMatchObject({ status: "claimed", attempts: 1, externalId: null, uploadUri: null });
@@ -298,5 +305,27 @@ describe("TikTok — hatalar", () => {
     expect(await runPlatformUpload(pub.id)).toBe("continue");
     expect(vi.mocked(fetchPostStatus)).not.toHaveBeenCalled();
     expect(await row(pub.id)).toMatchObject({ externalId: "v_inbox_file~2", uploadUri: null });
+  });
+
+  // 2026-12-20/21 kesintisinin işçi tarafı: her deneme ilk parçada düştü,
+  // üçüncüsünde satır `failed` oldu ve video TikTok'a bir daha seçilmedi.
+  // Bu dal eskiden sessizdi; artık operatör uyarılır.
+  it("üç deneme de eksik parçayla düşerse failed olur ve operatör uyarılır", async () => {
+    const pub = await publication();
+    vi.mocked(putChunk).mockRejectedValue(
+      new TikTokIncompleteChunkError("TikTok parçanın tamamını almadı: 5/16777216 bayt (HTTP 206)", 206)
+    );
+    expect(await runPlatformUpload(pub.id)).toBe("retry");
+    expect(await runPlatformUpload(pub.id)).toBe("retry");
+    expect(vi.mocked(sendAlert)).not.toHaveBeenCalled();
+    expect(await runPlatformUpload(pub.id)).toBe("failed");
+    expect(await row(pub.id)).toMatchObject({ status: "failed", attempts: 3, externalId: null, uploadUri: null });
+    expect(await slotRun()).toMatchObject({ outcome: "failed" });
+    expect(vi.mocked(sendAlert)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendAlert)).toHaveBeenCalledWith(
+      expect.stringContaining("platform-upload:failed:tiktok"),
+      "TikTok yüklemesi 3 denemede başarısız",
+      expect.objectContaining({ postId })
+    );
   });
 });
