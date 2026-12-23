@@ -259,12 +259,19 @@ export type ChunkPlan = { chunkSize: number; totalChunks: number };
  * TikTok'un parça kuralı: 5 MB'tan küçük dosya tek parça (chunk = boyut);
  * değilse parça 5–64 MB, adet = ⌊boyut / parça⌋ ve artan baytlar SON parçaya
  * eklenir (son parça ≤ 128 MB — parça ≤ 64 MB iken kendiliğinden sağlanır).
+ *
+ * Tek parça çıkan dosyada parça = dosya boyutu. 16–32 MiB arasında taban
+ * bölme 1 verir ve plan "1 parça, 16 MiB" derdi, oysa o parça dosyanın tamamını
+ * taşıyor. Belge bunu açıkça yasaklamıyor ama prod'da bu planla giden tek
+ * ölçülebilir video (29,9 MiB, 2026-12-23) `invalid_params` ile kalıcı
+ * reddedildi; çok parçalı 33 videonun hepsi geçti.
  */
 export function chunkPlan(size: number): ChunkPlan {
   if (size <= 0) throw new TikTokError("permanent", "Video boş");
   if (size < TIKTOK_MIN_CHUNK) return { chunkSize: size, totalChunks: 1 };
-  const chunkSize = Math.min(TIKTOK_CHUNK, size);
-  return { chunkSize, totalChunks: Math.max(1, Math.floor(size / chunkSize)) };
+  const totalChunks = Math.floor(size / TIKTOK_CHUNK);
+  if (totalChunks <= 1) return { chunkSize: size, totalChunks: 1 };
+  return { chunkSize: TIKTOK_CHUNK, totalChunks };
 }
 
 /** `index`. parçanın `[start, end]` bayt aralığı (son parça kalan her şeyi alır). */

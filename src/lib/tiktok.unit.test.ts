@@ -42,6 +42,20 @@ describe("chunkPlan", () => {
     expect(chunkPlan(10 * MB)).toEqual({ chunkSize: 10 * MB, totalChunks: 1 });
   });
 
+  // 31354355: prod'da `invalid_params` ile reddedilen video (2026-12-23).
+  it.each([TIKTOK_CHUNK, TIKTOK_CHUNK + 1, 31354355, 2 * TIKTOK_CHUNK - 1])(
+    "16–32 MiB arası tek parça, parça = dosya (%i bayt)",
+    (size) => {
+      const plan = chunkPlan(size);
+      expect(plan).toEqual({ chunkSize: size, totalChunks: 1 });
+      expect(chunkRange(plan, 0, size)).toEqual({ start: 0, end: size - 1 });
+    }
+  );
+
+  it("32 MiB'tan itibaren iki parça", () => {
+    expect(chunkPlan(2 * TIKTOK_CHUNK)).toEqual({ chunkSize: TIKTOK_CHUNK, totalChunks: 2 });
+  });
+
   it("adet ⌊boyut / parça⌋, artan baytlar son parçaya", () => {
     const size = 40 * MB + 123;
     const plan = chunkPlan(size);
